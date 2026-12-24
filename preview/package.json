@@ -1,0 +1,15 @@
+{
+  "name": "penny-patch-preview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A preview of a coin-finding puzzle for the browser",
+  "type": "module",
+  "scripts": {
+    "start": "node tests/serve.js",
+    "test": "node --test tests/*.test.js",
+    "boards": "node tools/build.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
