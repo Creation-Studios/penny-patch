@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" data-art="">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coin puzzle</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The words come from data/text.js. -->
+  <main id="game">
+    <header>
+      <h1 id="name"></h1>
+      <button type="button" class="button" id="how-to-play"></button>
+    </header>
+    <div id="boards" role="group"></div>
+    <div id="board" role="group"></div>
+    <footer>
+      <p id="message" role="status"></p>
+      <button type="button" class="button" id="next-board" hidden></button>
+      <button type="button" class="button" id="clear"></button>
+    </footer>
+  </main>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title"></h2>
+    <div class="scroll" tabindex="0">
+      <p class="intro"></p>
+      <p class="pictures"></p>
+      <ul class="rules"></ul>
+      <p class="keys"></p>
+    </div>
+    <button type="button" class="button close" autofocus></button>
+  </dialog>
+
+  <dialog id="clear-board" aria-labelledby="clear-board-title">
+    <h2 id="clear-board-title"></h2>
+    <p></p>
+    <div class="choices">
+      <button type="button" class="button no" autofocus></button>
+      <button type="button" class="button yes"></button>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

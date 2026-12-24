@@ -1,0 +1,36 @@
+// What the browser remembers between visits. If it blocks saving, the game
+// plays on with the same values in memory.
+import { STATES } from './puzzle.js';
+
+const KEY = 'penny-patch-preview'; // the full game shares this web address and has its own key
+
+// Returns the saved values, with anything missing or damaged left at its default.
+export function loadSave(boards) {
+  const save = {
+    current: boards[0].id,
+    squares: {}, // each started board's squares, by board id
+    solved: [], // ids of boards solved at least once
+    seenHelp: false,
+  };
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(KEY));
+  } catch { /* blocked or unreadable: start fresh */ }
+  if (!stored || typeof stored !== 'object') return save;
+
+  for (const { id, patches } of boards) {
+    const squares = stored.squares?.[id];
+    if (stored.current === id) save.current = id;
+    if (Array.isArray(stored.solved) && stored.solved.includes(id)) save.solved.push(id);
+    if (Array.isArray(squares) && squares.length === patches.length ** 2
+      && squares.every((state) => STATES.includes(state))) save.squares[id] = squares;
+  }
+  save.seenHelp = stored.seenHelp === true;
+  return save;
+}
+
+export function store(save) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(save));
+  } catch { /* the game works without it */ }
+}
