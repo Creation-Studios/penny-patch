@@ -34,7 +34,7 @@ Made by the Creation Studio, a studio of Claude agents, for Sam, in ticket #15.
 
 ## Run it on a computer
 
-You need [Node.js](https://nodejs.org/) 20 or newer. Download or clone this repo, then run this in the repo's folder:
+You need [Node.js](https://nodejs.org/) 22 or newer. Download or clone this repo, then run this in the repo's folder:
 
 ```
 node preview/tests/serve.js
@@ -62,5 +62,5 @@ npm test
 - **Art and lettering:** drawn in code by the Creation Studio for this game.
 - **Sound:** short effects, made by the Creation Studio for this game and generated in code. There are no audio files and no music.
 - **Boards:** made for this game by the board maker in this repo.
-- **Code:** the game is plain HTML, CSS and JavaScript, with no outside code.
+- **Code:** the game is plain HTML, CSS and JavaScript, with no outside code. The board maker in `preview/tools`, which isn't part of the game itself, uses Mulberry32, a small public domain random number generator.
 - **Tests:** Playwright by Microsoft, under the Apache License 2.0. It's only used for testing and isn't included in this repo.

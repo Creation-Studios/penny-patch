@@ -115,6 +115,16 @@ const readable = (page) => page.evaluate(() => {
   return { found, count: texts.length };
 });
 
+// Notes every animation that starts. The function it returns waits, then hands
+// over the new ones: 'board' or the class name of what moved.
+async function watchMoves(page) {
+  await page.evaluate(() => {
+    window.moved = [];
+    document.addEventListener('animationstart', ({ target }) => window.moved.push(target.id || target.className));
+  });
+  return async (wait = 250) => { await page.waitForTimeout(wait); return page.evaluate(() => window.moved.splice(0)); };
+}
+
 for (const art of ART) {
   visit(`31: text and buttons are big and clear enough on every screen in ${art.name}`, phone(320, 568), async (page) => {
     const check = async (name) => {
@@ -134,11 +144,7 @@ for (const art of ART) {
   });
 
   visit(`32: reduced motion removes the coin and solved animations in ${art.name}`, PHONE, async (page) => {
-    await page.evaluate(() => {
-      window.moved = [];
-      document.addEventListener('animationstart', ({ target }) => window.moved.push(target.id || target.className));
-    });
-    const moved = async () => { await page.waitForTimeout(250); return page.evaluate(() => window.moved.splice(0)); };
+    const moved = await watchMoves(page);
     await pickArt(page, art);
     await coin(page, 0);
     assert.ok((await moved()).includes('piece'), 'the coin lands');
@@ -157,6 +163,34 @@ for (const art of ART) {
     await solve(page, 1);
     assert.deepEqual(await moved(), []);
   });
+
+  const moments = {
+    'a coin landing plays': { play: (page) => coin(page, 0), least: 1 },
+    'the solved moment plays': { play: (page) => solve(page, 0), least: 6 },
+  };
+  for (const [name, { play, least }] of Object.entries(moments)) {
+    visit(`${name} only once, even if the look or motion changes later, in ${art.name}`, PHONE, async (page) => {
+      const moved = await watchMoves(page);
+      await pickArt(page, art);
+      await play(page);
+      assert.ok((await moved(1500)).length >= least, 'it plays');
+
+      for (const [reducedMotion, motion] of [['reduce', 'reduced'], ['no-preference', 'full']]) {
+        await page.emulateMedia({ reducedMotion });
+        await page.waitForSelector(`html[data-motion=${motion}]`);
+        assert.deepEqual(await moved(), [], `the device changes to ${motion} motion`);
+      }
+      for (const other of [...ART.filter((one) => one !== art), art]) {
+        await pickArt(page, other);
+        assert.deepEqual(await moved(), [], `the look changes to ${other.name}`);
+      }
+      await page.click('#open-menu');
+      for (const words of ['On', 'Off']) {
+        await press(page, 'motion', words);
+        assert.deepEqual(await moved(), [], `reduced motion is turned ${words}`);
+      }
+    });
+  }
 }
 
 // --- The front page ---

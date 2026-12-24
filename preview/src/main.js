@@ -22,6 +22,7 @@ const puzzles = new Map(BOARDS.map(({ id, patches }) => [id, new Puzzle(patches,
 const mistakeWatch = new MistakeWatch();
 let puzzle;
 let squares;
+let moment; // the latest update's, so an earlier one can't end it
 
 function fillWords() {
   const words = {
@@ -110,6 +111,7 @@ function update({ placed, justSolved = false } = {}) {
   });
   board.toggleAttribute('data-solved', solved);
   board.toggleAttribute('data-just-solved', justSolved);
+  endMoment();
 
   const isLast = save.current === BOARDS.at(-1).id;
   $('#next-board').hidden = !solved || isLast;
@@ -122,6 +124,17 @@ function update({ placed, justSolved = false } = {}) {
     button.setAttribute('aria-pressed', id === save.current);
     button.toggleAttribute('data-solved', done);
   }
+}
+
+// Takes the "just" attributes off once their animations finish or are cut short.
+// Left on, they would play again whenever the look or the motion setting changes.
+async function endMoment() {
+  const mine = {};
+  moment = mine;
+  await Promise.allSettled(board.getAnimations({ subtree: true }).map(({ finished }) => finished));
+  if (moment !== mine) return; // another tap has started its own
+  board.removeAttribute('data-just-solved');
+  for (const square of squares) square.removeAttribute('data-just-placed');
 }
 
 function keep() {

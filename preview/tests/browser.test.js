@@ -256,7 +256,6 @@ visit('the mistake signal is dropped if the coin is cleared, the clash is fixed 
 visit('a saved board reopens with its highlights, but sends no signals and lands no coins', PHONE, async (page, open) => {
   await coin(page, 0);
   await coin(page, 4);
-  assert.equal(await page.locator('[data-just-placed]').count(), 1);
   const again = await open();
   await listenIn(again);
   assert.deepEqual(await mistakes(again), [0, 4]);
@@ -285,7 +284,6 @@ visit('20: Next Board follows the 5x5 and 6x6, and the 8x8 points back to the bo
 
 visit('a solved board reopens showing its solution, and Clear lets it be played again', PHONE, async (page, open) => {
   await solve(page, 0);
-  assert.equal(await page.locator('#board[data-just-solved]').count(), 1);
   const again = await open();
   assert.equal(await isSolved(again), true);
   assert.equal(await again.locator('#board[data-just-solved]').count(), 0, 'the solved moment is not repeated');
