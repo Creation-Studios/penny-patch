@@ -2,7 +2,7 @@
 // with their rules: coins are square numbers, counted from the top left.
 export const TEXT = {
   name: 'Penny Patch',
-  goal: 'One coin per color, row and column. None touching.',
+  goal: 'One coin per color, row and column. No touching.',
   solved: 'Solved!',
   allSolved: 'Solved! Pick a board above to play again.',
 
@@ -11,8 +11,34 @@ export const TEXT = {
   boardSolved: (size) => `${size}×${size}, solved`,
 
   howToPlay: 'How to Play',
+  howToPlayShort: '?', // on narrow phones
+  menu: 'Menu',
   clear: 'Clear',
   nextBoard: 'Next Board',
+  more: 'More', // scrolls a panel that doesn't fit the screen
+
+  settings: {
+    title: 'Settings',
+    look: 'Look',
+    sound: 'Sound',
+    volume: 'Volume',
+    motion: 'Reduced motion',
+    on: 'On',
+    off: 'Off',
+    close: 'Done',
+  },
+
+  toTry: {
+    title: 'For Sam to try',
+    list: [
+      'On the 8×8 board, do you ever hit the wrong square?',
+      'Does mark, then coin, then clear feel right?',
+      'Does the page ever scroll or zoom while you play?',
+      'Can you tell all the colors apart?',
+      'With silent mode off, do you hear the sounds, and do you like them?',
+      'Close the page and reopen it. Is your board still there?',
+    ],
+  },
 
   help: {
     title: 'How to Play',

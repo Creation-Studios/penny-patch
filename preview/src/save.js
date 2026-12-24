@@ -1,8 +1,10 @@
 // What the browser remembers between visits. If it blocks saving, the game
 // plays on with the same values in memory.
+import { ART } from '../data/art.js';
 import { STATES } from './puzzle.js';
 
 const KEY = 'penny-patch-preview'; // the full game shares this web address and has its own key
+export const VOLUMES = [0.25, 0.5, 0.75, 1];
 
 // Returns the saved values, with anything missing or damaged left at its default.
 export function loadSave(boards) {
@@ -11,6 +13,10 @@ export function loadSave(boards) {
     squares: {}, // each started board's squares, by board id
     solved: [], // ids of boards solved at least once
     seenHelp: false,
+    art: ART[0].id,
+    muted: false,
+    volume: 1,
+    reducedMotion: null, // null follows the device
   };
   let stored = null;
   try {
@@ -26,6 +32,10 @@ export function loadSave(boards) {
       && squares.every((state) => STATES.includes(state))) save.squares[id] = squares;
   }
   save.seenHelp = stored.seenHelp === true;
+  if (ART.some(({ id }) => id === stored.art)) save.art = stored.art;
+  save.muted = stored.muted === true;
+  if (VOLUMES.includes(stored.volume)) save.volume = stored.volume;
+  if (typeof stored.reducedMotion === 'boolean') save.reducedMotion = stored.reducedMotion;
   return save;
 }
 

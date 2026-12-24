@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-art="">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,11 +8,12 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- The words come from data/text.js. -->
-  <main id="game">
+  <!-- The words come from data/text.js. The game shows once its art has loaded. -->
+  <main id="game" hidden>
     <header>
       <h1 id="name"></h1>
-      <button type="button" class="button" id="how-to-play"></button>
+      <button type="button" class="button" id="how-to-play"><span class="long"></span><span class="short"></span></button>
+      <button type="button" class="button" id="open-menu"></button>
     </header>
     <div id="boards" role="group"></div>
     <div id="board" role="group"></div>
@@ -23,7 +24,7 @@
     </footer>
   </main>
 
-  <dialog id="help" aria-labelledby="help-title">
+  <dialog id="help" class="panel" aria-labelledby="help-title">
     <h2 id="help-title"></h2>
     <div class="scroll" tabindex="0">
       <p class="intro"></p>
@@ -31,7 +32,25 @@
       <ul class="rules"></ul>
       <p class="keys"></p>
     </div>
-    <button type="button" class="button close" autofocus></button>
+    <div class="choices">
+      <button type="button" class="button more"></button>
+      <button type="button" class="button close" autofocus></button>
+    </div>
+  </dialog>
+
+  <dialog id="menu" class="panel" aria-labelledby="menu-title">
+    <h2 id="menu-title"></h2>
+    <div class="scroll" tabindex="0">
+      <div id="settings"></div>
+      <div id="to-try">
+        <h2></h2>
+        <ol></ol>
+      </div>
+    </div>
+    <div class="choices">
+      <button type="button" class="button more"></button>
+      <button type="button" class="button close" autofocus></button>
+    </div>
   </dialog>
 
   <dialog id="clear-board" aria-labelledby="clear-board-title">

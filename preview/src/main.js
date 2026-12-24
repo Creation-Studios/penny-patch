@@ -2,16 +2,19 @@
 import { BOARDS } from '../data/boards.js';
 import { TEXT } from '../data/text.js';
 import { listen } from './input.js';
-import { startLook } from './look.js';
+import { artLoaded } from './look.js';
+import { startPanel } from './panel.js';
 import { Puzzle } from './puzzle.js';
 import { loadSave, store } from './save.js';
+import { startSettings } from './settings.js';
 import { MistakeWatch, send } from './signals.js';
 import { drawBoard, updateSquare } from './view.js';
 import { findMistakes } from './rules.js';
 
 const $ = (selector) => document.querySelector(selector);
 const board = $('#board');
-const help = $('#help');
+const help = startPanel($('#help'));
+const menu = startPanel($('#menu'));
 const clearBoard = $('#clear-board');
 
 const save = loadSave(BOARDS);
@@ -23,14 +26,21 @@ let squares;
 function fillWords() {
   const words = {
     '#name': TEXT.name,
-    '#how-to-play': TEXT.howToPlay,
+    '#how-to-play .long': TEXT.howToPlay,
+    '#how-to-play .short': TEXT.howToPlayShort,
+    '#open-menu': TEXT.menu,
     '#clear': TEXT.clear,
     '#next-board': TEXT.nextBoard,
     '#help h2': TEXT.help.title,
     '#help .intro': TEXT.help.intro,
     '#help .keys': TEXT.help.keys,
     '#help .pictures': TEXT.help.pictures,
+    '#help .more': TEXT.more,
     '#help .close': TEXT.help.close,
+    '#menu-title': TEXT.settings.title,
+    '#to-try h2': TEXT.toTry.title,
+    '#menu .more': TEXT.more,
+    '#menu .close': TEXT.settings.close,
     '#clear-board h2': TEXT.clearBoard.title,
     '#clear-board p': TEXT.clearBoard.detail,
     '#clear-board .yes': TEXT.clearBoard.yes,
@@ -38,7 +48,13 @@ function fillWords() {
   };
   document.title = TEXT.name;
   for (const [selector, text] of Object.entries(words)) $(selector).textContent = text;
+  $('#how-to-play').setAttribute('aria-label', TEXT.howToPlay);
   $('#boards').setAttribute('aria-label', TEXT.pickBoard);
+  $('#to-try ol').append(...TEXT.toTry.list.map((text) => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    return item;
+  }));
 }
 
 function drawRules() {
@@ -127,20 +143,19 @@ function tap(index) {
 }
 
 function openHelp() {
-  help.showModal();
-  help.querySelector('.scroll').scrollTop = 0;
+  help.open();
   save.seenHelp = true;
   store(save);
 }
 
-startLook();
+startSettings($('#settings'), save, () => store(save));
 fillWords();
 drawRules();
 drawBoardButtons();
 listen(board, tap);
 
 $('#how-to-play').addEventListener('click', openHelp);
-$('#help .close').addEventListener('click', () => help.close());
+$('#open-menu').addEventListener('click', menu.open);
 $('#clear').addEventListener('click', () => clearBoard.showModal());
 $('#clear-board .no').addEventListener('click', () => clearBoard.close());
 $('#clear-board .yes').addEventListener('click', () => {
@@ -157,4 +172,6 @@ $('#next-board').addEventListener('click', () => {
 });
 
 openBoard(save.current);
+await artLoaded();
+$('#game').hidden = false;
 if (!save.seenHelp) openHelp();

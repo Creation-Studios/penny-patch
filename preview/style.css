@@ -30,16 +30,21 @@ body { margin: 0; font: 16px/1.25 system-ui, sans-serif; touch-action: manipulat
   min-height: var(--screen);
   padding: var(--edge);
 }
-header { grid-area: header; display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+header { grid-area: header; display: flex; align-items: center; gap: var(--gap); }
 #boards { grid-area: boards; display: flex; gap: var(--gap); }
 #boards .button { flex: 1; }
 #board { grid-area: board; }
 footer { grid-area: footer; display: flex; align-items: center; gap: var(--gap); }
 
 h1, h2, p { margin: 0; }
-h1 { font-size: 22px; white-space: nowrap; }
+h1 { flex: 1 0 auto; font-size: 22px; white-space: nowrap; }
 h2 { font-size: 22px; }
 #message { flex: 1; }
+.long { display: none; }
+@media (min-width: 390px) {
+  .long { display: inline; }
+  .short { display: none; }
+}
 
 .button {
   min-width: 44px;
@@ -78,14 +83,21 @@ button.square { cursor: pointer; }
 
 dialog {
   width: min(560px, 100vw - 2 * var(--edge));
+  max-width: none; /* browsers set a tighter one */
   max-height: calc(var(--screen) - 2 * var(--edge));
   padding: 12px;
 }
-#help[open] { display: flex; flex-direction: column; gap: 10px; }
-#help .scroll { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; }
+.panel[open] { display: flex; flex-direction: column; gap: 10px; }
+/* The padding leaves room for focus rings, which scrolling would cut off. */
+.scroll { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; padding: 5px; margin: -5px; }
+.more[data-end] { visibility: hidden; }
 .rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .rules li { display: flex; align-items: center; gap: 12px; }
 .rules .board { --board: 96px; flex: none; }
+#settings { display: grid; align-content: start; gap: 8px; }
+.setting { display: flex; align-items: center; gap: var(--gap); }
+.setting p { flex: 1; }
+#to-try ol { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 24px; }
 #clear-board[open] { display: grid; gap: 12px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices .button { flex: 1; }
@@ -99,11 +111,15 @@ dialog {
     column-gap: 14px;
   }
   header, footer { flex-wrap: wrap; }
-  #message { flex-basis: 100%; }
+  h1, #message { flex-basis: 100%; }
+  /* Wide and tight, so How to Play fits most phones without scrolling. */
+  .panel { width: min(830px, 100vw - 2 * var(--edge)); }
+  .panel[open], .scroll { gap: 6px; }
   .rules { grid-template-columns: repeat(3, 1fr); }
-  .rules li { flex-direction: column; align-items: flex-start; }
+  .rules .board { --board: 84px; }
+  #menu .scroll { grid-template-columns: 1fr 1fr; column-gap: 20px; }
 }
-@media (min-width: 600px) {
+@media (min-width: 600px) and (min-height: 541px) {
   dialog { width: min(640px, 100vw - 2 * var(--edge)); }
 }
 

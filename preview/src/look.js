@@ -1,26 +1,32 @@
-// Two settings on the <html> element that the look depends on.
-//   data-art="name"             loads art/name/style.css over the plain shapes.
-//                               Empty means plain. It can change at any time.
-//   data-motion="full|reduced"  starts from the device and follows it.
+// The art sample and whether things move, as two settings on the <html> element.
+//   data-art="name"             the sample loaded from art/name/style.css, on top
+//                               of the plain shapes in style.css
+//   data-motion="full|reduced"  read by the art's animations
 const page = document.documentElement;
+const sheet = document.createElement('link');
+sheet.rel = 'stylesheet';
+const device = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function startLook() {
-  const sheet = document.createElement('link');
-  sheet.rel = 'stylesheet';
-  const loadArt = () => {
-    const { art } = page.dataset;
-    if (/^[a-z0-9-]+$/.test(art)) {
-      sheet.href = `art/${art}/style.css`;
-      document.head.append(sheet);
-    } else {
-      sheet.remove();
-    }
-  };
-  new MutationObserver(loadArt).observe(page, { attributeFilter: ['data-art'] });
-  loadArt();
-
-  const device = matchMedia('(prefers-reduced-motion: reduce)');
-  const followDevice = () => { page.dataset.motion = device.matches ? 'reduced' : 'full'; };
-  device.addEventListener('change', followDevice);
-  followDevice();
+export function setArt(name) {
+  if (page.dataset.art === name) return;
+  page.dataset.art = name;
+  sheet.href = `art/${name}/style.css`;
+  document.head.append(sheet);
 }
+
+// Waits for the first sample, so the plain shapes don't flash up before it. If
+// it fails or is slow, the game starts anyway.
+export function artLoaded() {
+  return new Promise((resolve) => {
+    sheet.addEventListener('load', resolve);
+    sheet.addEventListener('error', resolve);
+    setTimeout(resolve, 3000);
+  });
+}
+
+// `choice` is the player's: true for reduced, false for full, null to follow the device.
+export function setReducedMotion(choice) {
+  page.dataset.motion = choice ?? device.matches ? 'reduced' : 'full';
+}
+export const isMotionReduced = () => page.dataset.motion === 'reduced';
+export const onDeviceMotion = (run) => device.addEventListener('change', run);

@@ -1,97 +1,11 @@
-// The preview in a real browser. Uses Chromium; set BROWSER=webkit to use WebKit.
-// Set ART=name to run everything with that art sample on.
+// Playing the preview in a real browser. See visit.js for how it is opened.
 // The numbers in the test names are the check numbers in the ticket's plan.
-import test, { after, before } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { BOARDS } from '../data/boards.js';
-import { findAnswers } from '../tools/exhaustive.js';
-import { serve } from './serve.js';
-
-const playwright = createRequire(import.meta.url)('playwright');
-const browserType = playwright[process.env.BROWSER || 'chromium'];
-const ART = process.env.ART || '';
-const KEY = 'penny-patch-preview';
-
-const phone = (width, height) => ({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-const PHONE = phone(390, 664);
-const COMPUTER = { viewport: { width: 1920, height: 1080 } };
-const SIZES = [[320, 568], [390, 664], [390, 844], [844, 340], [1920, 1080]];
-
-const ANSWERS = BOARDS.map(({ patches }) => (
-  findAnswers(patches)[0].map((column, row) => row * patches.length + column)
-));
-
-let browser;
-let site;
-before(async () => {
-  site = await serve();
-  browser = await browserType.launch();
-});
-after(async () => {
-  await browser?.close();
-  site?.close();
-});
-
-// Opens the preview, runs the test, and fails on any page error or request to
-// another site. How to Play is closed first unless `firstVisit` is set.
-function visit(name, options, run, { firstVisit = false, setUp } = {}) {
-  test(name, async () => {
-    const context = await browser.newContext(options);
-    try {
-      const problems = [];
-      context.on('page', (page) => {
-        page.on('pageerror', (error) => problems.push(error.message));
-        page.on('console', (entry) => { if (entry.type() === 'error') problems.push(entry.text()); });
-        page.on('request', (request) => {
-          if (!request.url().startsWith(site.url) && !request.url().startsWith('data:')) problems.push(`outside request: ${request.url()}`);
-        });
-      });
-      await setUp?.(context);
-      const open = async () => {
-        const page = await context.newPage();
-        await page.goto(site.url);
-        await page.waitForSelector('#board .square');
-        if (ART) await setArt(page, ART);
-        return page;
-      };
-      const page = await open();
-      if (!firstVisit) await page.click('#help .close');
-      await run(page, open);
-      assert.deepEqual(problems, []);
-    } finally {
-      await context.close();
-    }
-  });
-}
-
-async function setArt(page, art) {
-  await page.evaluate((name) => { document.documentElement.dataset.art = name; }, art);
-  await page.waitForFunction((name) => [...document.styleSheets].some(({ href }) => href?.endsWith(`art/${name}/style.css`)), art);
-}
-
-const square = (index) => `#board .square >> nth=${index}`;
-const states = (page) => page.$$eval('#board .square', (all) => all.map((one) => one.dataset.state));
-const mistakes = (page) => page.$$eval('#board .square', (all) => all.flatMap((one, index) => ('mistake' in one.dataset ? [index] : [])));
-const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
-const openBoard = (page, number) => page.click(`#boards button >> nth=${number}`);
-const isSolved = (page) => page.$eval('#board', (board) => 'solved' in board.dataset);
-const coin = async (page, index) => { await page.click(square(index)); await page.click(square(index)); };
-const solve = async (page, number) => { for (const index of ANSWERS[number]) await coin(page, index); };
-
-async function middle(page, index) {
-  const { x, y, width, height } = await page.locator(square(index)).boundingBox();
-  return { x: x + width / 2, y: y + height / 2, width, height };
-}
-
-// Notes every signal the game sends, for signals() to read back.
-const listenIn = (page) => page.evaluate(() => {
-  window.heard = [];
-  for (const name of ['mark', 'coin', 'clear', 'mistake', 'solved']) {
-    document.addEventListener(`game:${name}`, () => window.heard.push(name));
-  }
-});
-const signals = (page) => page.evaluate(() => window.heard.splice(0));
+import {
+  ANSWERS, COMPUTER, KEY, PHONE, coin, isChromium, isSolved, listenIn, middle, mistakes, openBoard, saved, signals, solve, square, states, visit,
+} from './visit.js';
 
 // Sends real touches through the browser. points: [{ x, y }], [] to lift.
 async function touchscreen(page) {
@@ -101,7 +15,7 @@ async function touchscreen(page) {
     touchPoints: points.map(({ x, y }, id) => ({ id, x, y })),
   });
 }
-const chromiumOnly = browserType.name() === 'chromium' ? visit : (name) => test(name, { skip: 'needs Chromium touch control' }, () => {});
+const chromiumOnly = isChromium ? visit : (name) => test(name, { skip: 'needs Chromium touch control' }, () => {});
 
 // --- Playing all three boards, one way at a time ---
 
@@ -425,104 +339,7 @@ visit('21: How to Play can be reopened from every board without losing progress'
   }
 });
 
-// --- Fitting the screen ---
-
-for (const [width, height] of [...SIZES, [375, 553], [568, 320]]) {
-  const options = width < 1000 ? phone(width, height) : COMPUTER;
-  visit(`23, 24: everything fits at ${width}x${height}, before and after solving`, options, async (page) => {
-    for (const number of [0, 1, 2]) {
-      await openBoard(page, number);
-      for (const solved of [false, true]) {
-        if (solved) await solve(page, number);
-        const problems = await page.evaluate(() => {
-          const parts = [...document.querySelectorAll('h1, #game .button, #board, #message')].filter((one) => one.checkVisibility());
-          const boxes = parts.map((one) => ({ name: one.id || one.textContent, box: one.getBoundingClientRect(), one }));
-          const found = [];
-          const { scrollWidth, scrollHeight } = document.documentElement;
-          if (scrollWidth > innerWidth || scrollHeight > innerHeight) found.push(`page is ${scrollWidth}x${scrollHeight}`);
-          boxes.forEach(({ name, box, one }, i) => {
-            if (box.left < 0 || box.top < 0 || box.right > innerWidth + 0.01 || box.bottom > innerHeight + 0.01) found.push(`${name} is off the screen`);
-            if (one.scrollWidth > one.clientWidth + 1 && one.id !== 'board') found.push(`${name} is cut off`);
-            for (const other of boxes.slice(i + 1)) {
-              const apart = box.right <= other.box.left + 0.01 || other.box.right <= box.left + 0.01
-                || box.bottom <= other.box.top + 0.01 || other.box.bottom <= box.top + 0.01;
-              if (!apart) found.push(`${name} overlaps ${other.name}`);
-            }
-          });
-          return found;
-        });
-        assert.deepEqual(problems, [], `board ${number}, solved: ${solved}`);
-      }
-    }
-    const { width: across, height: down } = await middle(page, 0); // on the 8x8
-    const least = width >= 375 && width < height ? 44 : 38;
-    assert.ok(across >= least && down >= least - 0.01, `squares are ${across} by ${down}`);
-  });
-}
-
-// --- Reading ---
-
-// Text at least 16px and 4.5 to 1 against the color behind it, buttons at least 44x44.
-const readable = (page) => page.evaluate(() => {
-  const parse = (color) => (color.match(/[\d.]+/g) ?? []).map(Number);
-  const light = (color) => {
-    const [r, g, b] = parse(color).map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const behind = (one) => {
-    for (let at = one; at; at = at.parentElement) {
-      const color = getComputedStyle(at).backgroundColor;
-      if (parse(color)[3] !== 0) return color;
-    }
-    return 'rgb(255, 255, 255)';
-  };
-  const found = [];
-  const texts = [...document.querySelectorAll('h1, h2, p, .button')].filter((one) => one.checkVisibility() && one.textContent);
-  for (const one of texts) {
-    const { color, fontSize } = getComputedStyle(one);
-    const [a, b] = [light(color), light(behind(one))];
-    const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    if (contrast < 4.5 || parseFloat(fontSize) < 16) found.push(`${one.textContent}: ${contrast.toFixed(1)}, ${fontSize}`);
-    const { width, height } = one.getBoundingClientRect();
-    if (one.matches('.button') && (width < 44 || height < 44)) found.push(`${one.textContent}: ${width}x${height}`);
-  }
-  return { found, count: texts.length };
-});
-
-visit('31: text and buttons are big and clear enough on every screen', phone(320, 568), async (page) => {
-  const check = async (name) => {
-    const { found, count } = await readable(page);
-    assert.deepEqual(found, [], name);
-    assert.ok(count >= 6, name);
-  };
-  await check('How to Play');
-  await page.click('#help .close');
-  await check('board');
-  await page.click('#clear');
-  await check('clear');
-  await page.click('#clear-board .no');
-  await solve(page, 0);
-  await check('solved');
-}, { firstVisit: true });
-
-// --- Settings for the look ---
-
-visit('the art setting loads that sample from art/, and empty goes back to plain', PHONE, async (page) => {
-  await page.route('**/art/test/style.css', (route) => route.fulfill({ contentType: 'text/css', body: '.square { background: rgb(1, 2, 3) !important; }' }));
-  const color = () => page.$eval('.square', (one) => getComputedStyle(one).backgroundColor);
-  const plain = await color();
-  await setArt(page, 'test');
-  assert.equal(await color(), 'rgb(1, 2, 3)');
-  await page.evaluate((art) => { document.documentElement.dataset.art = art; }, ART);
-  await page.waitForFunction((expected) => getComputedStyle(document.querySelector('.square')).backgroundColor === expected, plain);
-});
-
-visit('the motion setting starts from the device and follows it', { ...PHONE, reducedMotion: 'reduce' }, async (page) => {
-  const motion = () => page.getAttribute('html', 'data-motion');
-  assert.equal(await motion(), 'reduced');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.waitForSelector('html[data-motion=full]');
-});
+// --- Patch edges ---
 
 visit('squares show the sides where their patch ends', PHONE, async (page) => {
   const { patches } = BOARDS[0]; // aaaaa baacc baadc eeadd edddd

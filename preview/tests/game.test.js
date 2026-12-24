@@ -115,11 +115,11 @@ beforeEach(() => {
     setItem: (key, value) => kept.set(key, value),
   };
 });
-const fresh = { current: BOARDS[0].id, squares: {}, solved: [], seenHelp: false };
+const fresh = { current: BOARDS[0].id, squares: {}, solved: [], seenHelp: false, art: 'quilt', muted: false, volume: 1, reducedMotion: null };
 
 test('36: what is stored comes back', () => {
   const squares = Array(25).fill('empty').with(3, 'coin').with(8, 'mark');
-  const save = { current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, solved: [BOARDS[1].id], seenHelp: true };
+  const save = { current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, solved: [BOARDS[1].id], seenHelp: true, art: 'twill', muted: true, volume: 0.5, reducedMotion: false };
   store(save);
   assert.deepEqual(loadSave(BOARDS), save);
 });
@@ -135,6 +135,10 @@ test('38: damaged saves fall back to a fresh start, keeping the good parts', () 
     squares: { [BOARDS[0].id]: ['coin'], [BOARDS[1].id]: good, [BOARDS[2].id]: Array(64).fill('dragon'), other: [] },
     solved: ['gone', BOARDS[1].id],
     seenHelp: 'yes',
+    art: '../secret',
+    muted: 1,
+    volume: 40,
+    reducedMotion: 'no',
   }));
   assert.deepEqual(loadSave(BOARDS), { ...fresh, squares: { [BOARDS[1].id]: good }, solved: [BOARDS[1].id] });
 });
