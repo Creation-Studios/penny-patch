@@ -1,9 +1,8 @@
-// The settings in the menu: look, sound, volume and reduced motion. Each is a
-// row of buttons with the chosen one pressed.
-import { ART } from '../data/art.js';
+// The settings in the menu: sound, volume and reduced motion. Each is a row of
+// buttons with the chosen one pressed.
 import { TEXT } from '../data/text.js';
 import { createSound } from '../audio/sound.js';
-import { isMotionReduced, onDeviceMotion, setArt, setReducedMotion } from './look.js';
+import { isMotionReduced, onDeviceMotion, setReducedMotion } from './look.js';
 import { VOLUMES } from './save.js';
 
 const { settings: words } = TEXT;
@@ -16,12 +15,6 @@ export function startSettings(box, save, keep) {
 
   // `change` runs when the player presses one of the row's buttons.
   const rows = [
-    {
-      name: 'look',
-      options: ART.map(({ id, name }) => [name, id]),
-      chosen: () => save.art,
-      change: (art) => { save.art = art; },
-    },
     {
       name: 'sound',
       options: [[words.on, false], [words.off, true]],
@@ -46,7 +39,6 @@ export function startSettings(box, save, keep) {
   const buttons = [];
 
   function apply() {
-    setArt(save.art);
     setReducedMotion(save.reducedMotion);
     sound.setMuted(save.muted);
     sound.setVolume(save.volume);

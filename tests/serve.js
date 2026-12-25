@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = '/penny-patch/';
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.ttf': 'font/ttf' };
 
@@ -25,10 +25,10 @@ export async function serve(port = 0) {
     }
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}${BASE}preview/`, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}${BASE}`, close: () => server.close() };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { url } = await serve(Number(process.argv[2]) || 8080);
-  console.log(`The preview is at ${url} (Ctrl+C to stop)`);
+  console.log(`The game is at ${url} (Ctrl+C to stop)`);
 }

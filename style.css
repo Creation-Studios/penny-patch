@@ -1,4 +1,4 @@
-/* Layout first, then the plain look. An art sample in art/ is loaded after this
+/* Layout first, then the plain look. The art in art/toy/ is loaded after this
    file and restyles only the second part. */
 
 /* --- Layout --- */
@@ -22,19 +22,39 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; font: 16px/1.25 system-ui, sans-serif; touch-action: manipulation; }
 
+/* The list of boards. It may be taller than the screen. */
+#list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-width: 660px;
+  min-height: var(--screen);
+  margin: 0 auto;
+  padding: var(--edge);
+}
+.numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.numbers .number { padding: 0; }
+@media (min-width: 560px) {
+  .numbers { grid-template-columns: repeat(8, 1fr); }
+}
+
+/* One board. */
 #game {
   display: grid;
-  grid-template: "header" var(--row) "boards" var(--row) "board" auto "footer" var(--row) / var(--board);
+  grid-template: "header" var(--row) "tools" var(--row) "board" auto "footer" var(--row) / var(--board);
   gap: var(--gap);
   place-content: center;
   min-height: var(--screen);
   padding: var(--edge);
 }
-header { grid-area: header; display: flex; align-items: center; gap: var(--gap); }
-#boards { grid-area: boards; display: flex; gap: var(--gap); }
-#boards .button { flex: 1; }
+header, #tools, footer { display: flex; align-items: center; gap: var(--gap); }
+#game header { grid-area: header; }
+#tools { grid-area: tools; justify-content: space-between; }
+#tries { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.try { flex: none; width: 18px; height: 18px; }
+[data-away] { visibility: hidden; } /* gone from a solved board, but its space stays */
 #board { grid-area: board; }
-footer { grid-area: footer; display: flex; align-items: center; gap: var(--gap); }
+footer { grid-area: footer; }
 
 h1, h2, p { margin: 0; }
 h1 { flex: 1 0 auto; font-size: 22px; white-space: nowrap; }
@@ -99,8 +119,7 @@ dialog {
 #settings { display: grid; align-content: start; gap: 8px; }
 .setting { display: flex; align-items: center; gap: var(--gap); }
 .setting p { flex: 1; }
-#to-try ol { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 24px; }
-#clear-board[open] { display: grid; gap: 12px; }
+.question[open] { display: grid; gap: 12px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices .button { flex: 1; }
 
@@ -108,19 +127,26 @@ dialog {
 @media (min-aspect-ratio: 4/3) and (max-height: 540px) {
   :root { --board: min(var(--screen) - 2 * var(--edge), 100vw - 240px); }
   #game {
-    grid-template: "board header" auto "board boards" var(--row) "board footer" auto / var(--board) minmax(0, 320px);
+    grid-template: "board header" auto "board tools" var(--tools) "board footer" auto / var(--board) minmax(0, 320px);
     align-content: center;
     column-gap: 14px;
+    --tools: var(--row);
   }
-  header, footer { flex-wrap: wrap; }
-  h1, #message { flex-basis: 100%; }
+  #game header, footer { flex-wrap: wrap; }
+  footer { justify-content: flex-end; } /* so Clear stays put when Next Board appears */
+  #game h1, #message { flex-basis: 100%; }
   #message { min-height: 2.5em; } /* always two lines, so nothing moves when the words change */
   /* Wide and tight, so How to Play fits most phones without scrolling. */
   .panel { width: min(830px, 100vw - 2 * var(--edge)); }
   .panel[open], .scroll { gap: 6px; }
   .rules { grid-template-columns: repeat(3, 1fr); }
   .rules .board { --board: 84px; }
-  #menu .scroll { grid-template-columns: 1fr 1fr; column-gap: 20px; }
+}
+/* Too narrow beside the board for one row, so the tries go under the buttons. */
+@media (min-aspect-ratio: 4/3) and (max-height: 540px) and (max-width: 700px) {
+  #game { --tools: calc(var(--row) + var(--gap) + 24px); }
+  #tools { flex-wrap: wrap; justify-content: flex-start; }
+  #tries { order: 1; flex-basis: 100%; height: 24px; justify-content: flex-start; }
 }
 @media (min-width: 600px) and (min-height: 541px) {
   dialog { width: min(640px, 100vw - 2 * var(--edge)); }
@@ -131,7 +157,10 @@ dialog {
 :root { color: #1d1d1f; background: #f4f4f2; }
 .button { border: 2px solid #1d1d1f; border-radius: 8px; background: #fff; color: #1d1d1f; }
 .button[aria-pressed="true"] { background: #1d1d1f; color: #fff; }
-#boards [data-solved]::after { content: ' ✓'; }
+#list { background: #fff; }
+.number[data-solved]::after { content: ' ✓'; }
+.try { border: 2px solid #1d1d1f; border-radius: 4px; background: #1d6b3a; transform: rotate(45deg) scale(0.8); }
+.try[data-used] { height: 6px; background: #fff; transform: none; }
 dialog { border: 2px solid #1d1d1f; border-radius: 12px; background: #fff; color: #1d1d1f; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 

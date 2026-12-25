@@ -1,26 +1,20 @@
-// The art sample and whether things move, as two settings on the <html> element.
-//   data-art="name"             the sample loaded from art/name/style.css, on top
-//                               of the plain shapes in style.css
+// The art, loaded on top of the plain shapes in style.css, and whether things
+// move, as a setting on the <html> element.
 //   data-motion="full|reduced"  read by the art's animations
 const page = document.documentElement;
-const sheet = document.createElement('link');
-sheet.rel = 'stylesheet';
 const device = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function setArt(name) {
-  if (page.dataset.art === name) return;
-  page.dataset.art = name;
-  sheet.href = `art/${name}/style.css`;
-  document.head.append(sheet);
-}
-
-// Waits for the first sample, so the plain shapes don't flash up before it. If
-// it fails or is slow, the game starts anyway.
-export function artLoaded() {
+// Loads the art, so the plain shapes don't flash up before it. If it fails or is
+// slow, the game starts anyway. A link in index.html would hold the game up.
+export function loadArt() {
   return new Promise((resolve) => {
+    const sheet = document.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.href = 'art/toy/style.css';
     sheet.addEventListener('load', resolve);
     sheet.addEventListener('error', resolve);
     setTimeout(resolve, 3000);
+    document.head.append(sheet);
   });
 }
 

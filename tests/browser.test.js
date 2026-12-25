@@ -1,12 +1,13 @@
-// Playing the preview in a real browser. See visit.js for how it is opened.
+// Playing the game in a real browser. See visit.js for how it is opened, and
+// tries.test.js for the tries, Erase and the list of boards.
 // The numbers in the test names are the check numbers in the ticket's plan.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ART } from '../data/art.js';
 import { BOARDS } from '../data/boards.js';
 import {
-  ANSWERS, COMPUTER, KEY, PHONE, artShown, clear, coin, isChromium, isSolved, listenIn, middle, openBoard, phone, pickArt, pressed, refuse, refused, right, saved,
-  signals, solve, square, startWith, states, visit, wrong,
+  ANSWERS, COMPUTER, FIRST, GOAL, HELP, KEY, LAST, MENU, PHONE, assertTries, centre, clear, coin, empty, focused, isChromium, isFocusVisible, isSolved,
+  listenIn, message, middle, openBoard, openPanels, phone, refuse, refused, right, saved, signals, solve, square, startWith, states, stopClock, tapAt, visit,
+  withClock, wrong,
 } from './visit.js';
 
 // Sends real touches through the browser. points: [{ x, y }], [] to lift.
@@ -20,39 +21,32 @@ async function touchscreen(page) {
 }
 const chromiumOnly = isChromium ? visit : (name) => test(name, { skip: 'needs Chromium touch control' }, () => {});
 
-// --- Playing all three boards, one way at a time ---
+// --- Playing all 30 boards, one way at a time ---
 
-visit('30: all three boards can be solved by touch alone', PHONE, async (page) => {
-  await page.tap('#help .close');
-  for (const [number, answer] of ANSWERS.entries()) {
-    for (const index of answer) {
-      assert.equal(await isSolved(page), false);
-      const { x, y } = await middle(page, index);
-      await page.touchscreen.tap(x, y);
-      await page.touchscreen.tap(x, y);
+for (const [way, screen] of [['touch', PHONE], ['mouse', COMPUTER]]) {
+  visit(`17, 20, 30: all 30 boards can be solved one after another by ${way} alone`, screen, async (page) => {
+    await tapAt(page, await centre(page, '#help .close'));
+    await tapAt(page, await centre(page, '.number >> nth=0'));
+    for (const [number, answer] of ANSWERS.entries()) {
+      assert.equal(await page.textContent('#game h1'), `Board ${number + 1}`);
+      for (const index of answer) {
+        assert.equal(await isSolved(page), false);
+        const spot = await middle(page, index);
+        await tapAt(page, spot);
+        await tapAt(page, spot);
+      }
+      assert.equal(await isSolved(page), true, `board ${number + 1}`);
+      assert.match(await message(page), /^Solved!/);
+      if (number < LAST) await tapAt(page, await centre(page, '#next-board'));
     }
-    assert.equal(await isSolved(page), true);
-    if (number < 2) await page.tap('#next-board');
-  }
-}, { firstVisit: true });
+    assert.equal(await page.isVisible('#next-board'), false);
+    assert.equal(await message(page), 'Solved! Go to Boards to pick another.');
+    await tapAt(page, await centre(page, '#open-list'));
+    assert.equal(await page.locator('.number[data-solved]').count(), 30);
+    assert.equal(await page.isVisible('#continue'), false);
+  }, { firstVisit: true });
+}
 
-visit('30: all three boards can be solved by mouse alone', COMPUTER, async (page) => {
-  await page.click('#help .close');
-  for (const [number, answer] of ANSWERS.entries()) {
-    for (const index of answer) {
-      const { x, y } = await middle(page, index);
-      await page.mouse.click(x, y);
-      await page.mouse.click(x, y);
-    }
-    assert.equal(await isSolved(page), true);
-    if (number < 2) await page.click('#next-board');
-  }
-}, { firstVisit: true });
-
-const focused = (page) => page.evaluate(() => {
-  const one = document.activeElement;
-  return one.classList.contains('square') ? [...one.parentElement.children].indexOf(one) : one.id || one.className;
-});
 async function tabTo(page, target) {
   for (let i = 0; i < 12; i++) {
     if (await focused(page) === target) return;
@@ -61,15 +55,15 @@ async function tabTo(page, target) {
   assert.fail(`Tab never reached ${target}`);
 }
 
-visit('30: all three boards can be solved by keyboard alone, with a visible focus', COMPUTER, async (page) => {
-  const assertVisible = async () => assert.ok(await page.evaluate(() => {
-    const style = getComputedStyle(document.activeElement);
-    return document.activeElement.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
-  }), `focus shows on ${await focused(page)}`);
+visit('17, 30: all 30 boards can be solved by keyboard alone, with a visible focus', COMPUTER, async (page) => {
+  const assertVisible = async () => assert.ok(await isFocusVisible(page), `focus shows on ${await focused(page)}`);
   await assertVisible();
   await page.keyboard.press('Enter'); // closes How to Play
-  await tabTo(page, 0);
+  await tabTo(page, 'button number');
+  await assertVisible();
+  await page.keyboard.press('Enter');
   for (const [number, answer] of ANSWERS.entries()) {
+    assert.equal(await focused(page), 0, 'the first square has the focus');
     const size = answer.length;
     let row = 0;
     let column = 0;
@@ -83,36 +77,61 @@ visit('30: all three boards can be solved by keyboard alone, with a visible focu
       await page.keyboard.press('Enter');
       await page.keyboard.press('Space');
     }
-    assert.equal(await isSolved(page), true);
-    if (number === 2) break;
+    assert.equal(await isSolved(page), true, `board ${number + 1}`);
+    if (number === LAST) break;
     await tabTo(page, 'next-board');
     await assertVisible();
     await page.keyboard.press('Enter');
-    assert.equal(await focused(page), 0);
   }
 }, { firstVisit: true });
 
-visit('the arrow keys stop at the edges, and Tab comes back to the last square used', COMPUTER, async (page) => {
+visit('the arrow keys stop at the edges, and Tab goes Boards, Erase, the last square used, Clear', COMPUTER, async (page) => {
   await page.focus(square(0));
   for (const key of ['ArrowUp', 'ArrowLeft']) await page.keyboard.press(key);
   assert.equal(await focused(page), 0);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Tab');
-  assert.equal(await focused(page), 'clear');
+  await page.focus('#open-list');
+  for (const next of ['erase', 6, 'clear']) {
+    await page.keyboard.press('Tab');
+    assert.equal(await focused(page), next);
+  }
   await page.keyboard.press('Shift+Tab');
   assert.equal(await focused(page), 6);
 });
 
-visit('52: holding Enter counts as one tap, on an empty square and on a mark', COMPUTER, async (page) => {
-  const [index] = wrong(0);
+visit('52: holding Enter or Space counts as one tap, on an empty square and on a mark', COMPUTER, async (page) => {
   await listenIn(page);
-  await page.focus(square(index));
-  for (const signal of ['mark', 'mistake']) {
-    for (let i = 0; i < 5; i++) await page.keyboard.down('Enter'); // repeats after the first
-    await page.keyboard.up('Enter');
-    assert.deepEqual(await signals(page), [signal]);
+  for (const [number, key] of ['Enter', 'Space'].entries()) {
+    await page.focus(square(wrong(0)[number]));
+    for (const signal of ['mark', 'mistake']) {
+      for (let i = 0; i < 5; i++) await page.keyboard.down(key); // repeats after the first
+      await page.keyboard.up(key);
+      assert.deepEqual(await signals(page), [signal], key);
+    }
   }
+});
+
+visit('64: holding Enter counts as one press on every button', COMPUTER, async (page) => {
+  const hold = async (selector) => {
+    await page.focus(selector);
+    for (let i = 0; i < 6; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+  };
+  await page.click(square(3));
+  await hold('#clear');
+  assert.deepEqual(await openPanels(page), ['clear-board'], 'the question opens and nothing in it is pressed');
+  await hold('#clear-board .yes');
+  assert.deepEqual([await openPanels(page), await states(page)], [[], empty(0)], 'the question does not open again');
+  await hold('#erase');
+  assert.equal(await page.getAttribute('#erase', 'aria-pressed'), 'true');
+  await hold('#open-list');
+  assert.equal(await page.isVisible('#list'), true, 'no board opens');
+  await hold('.number >> nth=1');
+  assert.deepEqual(await states(page), empty(1), 'no square is marked');
+  await solve(page, 1);
+  await hold('#next-board');
+  assert.deepEqual([await page.textContent('#game h1'), await states(page)], ['Board 3', empty(2)]);
 });
 
 // --- Tapping ---
@@ -122,26 +141,32 @@ visit('14: a right square goes mark, coin, empty, a wrong one stays marked, and 
   for (const [index, after] of steps) {
     for (const state of after) {
       await page.tap(square(index));
-      assert.deepEqual(await states(page), Array(25).fill('empty').with(index, state));
+      assert.deepEqual(await states(page), empty(0).with(index, state));
     }
   }
 });
 
-chromiumOnly('15: a touch that slides off its square does nothing, even if it comes back', PHONE, async (page) => {
+chromiumOnly('15, 58: a touch that slides off its square does nothing, even if it comes back', PHONE, async (page) => {
   const touch = await touchscreen(page);
-  const from = await middle(page, 7);
-  const next = await middle(page, 8);
-  const outside = { x: from.x, y: 5 };
-  for (const path of [[next], [next, from], [outside], [{ x: from.x + from.width * 0.6, y: from.y }]]) {
+  const index = wrong(0)[5];
+  const beside = index % 5 === 4 ? index - 1 : index + 1;
+  const from = await middle(page, index);
+  const next = await middle(page, beside);
+  const slides = [[next], [next, from], [{ x: from.x, y: 5 }], [{ x: from.x + from.width * 0.6 * Math.sign(next.x - from.x), y: from.y }]];
+  for (const state of ['empty', 'mark']) {
+    for (const path of slides) {
+      await touch('touchStart', [from]);
+      for (const point of path) await touch('touchMove', [point]);
+      await touch('touchEnd', []);
+      assert.deepEqual(await states(page), empty(0).with(index, state));
+      await assertTries(page, 3);
+    }
+    if (state === 'mark') break;
     await touch('touchStart', [from]);
-    for (const point of path) await touch('touchMove', [point]);
+    await touch('touchMove', [{ x: from.x + 12, y: from.y + 12 }]);
     await touch('touchEnd', []);
-    assert.deepEqual(await states(page), Array(25).fill('empty'));
+    assert.equal((await states(page))[index], 'mark', 'a wobble inside the square still counts');
   }
-  await touch('touchStart', [from]);
-  await touch('touchMove', [{ x: from.x + 12, y: from.y + 12 }]);
-  await touch('touchEnd', []);
-  assert.equal((await states(page))[7], 'mark', 'a wobble inside the square still counts');
 });
 
 visit('15: a mouse press that slides off its square does nothing', COMPUTER, async (page) => {
@@ -153,10 +178,10 @@ visit('15: a mouse press that slides off its square does nothing', COMPUTER, asy
     await page.mouse.up();
   }
   await page.mouse.click(from.x, from.y, { button: 'right' });
-  assert.deepEqual(await states(page), Array(25).fill('empty'));
+  assert.deepEqual(await states(page), empty(0));
 });
 
-chromiumOnly('16: ten quick taps on one square count as ten', PHONE, async (page) => {
+chromiumOnly('16: ten quick taps on one square count as ten, and cost a wrong square one try', PHONE, async (page) => {
   await listenIn(page);
   const touch = await touchscreen(page);
   const tenTaps = async (index) => {
@@ -169,33 +194,44 @@ chromiumOnly('16: ten quick taps on one square count as ten', PHONE, async (page
   };
   const round = ['mark', 'coin', 'clear'];
   assert.deepEqual(await tenTaps(right(0)[1]), [...round, ...round, ...round, 'mark']);
+  await assertTries(page, 3);
   assert.deepEqual(await tenTaps(wrong(0)[4]), ['mark', ...Array(9).fill('mistake')]);
+  await assertTries(page, 2, { isRefused: true });
 });
 
-// Taps on both sides of every line of the 8x8, where four squares meet, in
-// every look. Each has to change, or be refused by, the square it is in and no other.
+// Taps on both sides of every line of a 7x7 and an 8x8, where four squares meet.
+// Each has to change, or be refused by, the square it is in and no other. The
+// board is cleared before a third wrong try would lock it.
 async function tapBesideLines(page, tap) {
   const next = { empty: 'mark', mark: 'coin', coin: 'empty' };
-  await openBoard(page, 2);
-  for (const art of ART) {
-    await clear(page);
-    await pickArt(page, art);
+  for (const number of FIRST.slice(2)) {
+    const size = BOARDS[number].patches.length;
+    await openBoard(page, number);
     const { x, y, width } = await page.locator('#board').boundingBox();
-    const cell = width / 8;
-    const expected = await states(page);
-    for (let line = 1; line < 8; line++) {
+    const cell = width / size;
+    let expected = empty(number);
+    let tried = new Set();
+    let refusals = 0;
+    for (let line = 1; line < size; line++) {
       for (const [across, down] of [[-0.9, -0.9], [-0.3, -0.3], [-0.6, 0.6], [0.6, -0.6], [0.3, 0.3]]) {
         const column = across < 0 ? line - 1 : line;
         const row = down < 0 ? line - 1 : line;
-        const index = row * 8 + column;
-        const isRefused = expected[index] === 'mark' && !ANSWERS[2].includes(index);
-        if (!isRefused) expected[index] = next[expected[index]];
+        const index = row * size + column;
+        const isWrong = () => expected[index] === 'mark' && !ANSWERS[number].includes(index);
+        if (isWrong() && tried.size === 2 && !tried.has(index)) {
+          await clear(page);
+          expected = empty(number);
+          tried = new Set();
+        }
+        const isRefused = isWrong();
+        if (isRefused) { tried.add(index); refusals++; } else expected[index] = next[expected[index]];
         await tap({ x: x + line * cell + across, y: y + line * cell + down });
-        const where = `${art.name}: ${across}, ${down} from line ${line}`;
+        const where = `${size}x${size}: ${across}, ${down} from line ${line}`;
         assert.deepEqual(await states(page), expected, where);
         assert.deepEqual(await refused(page), isRefused ? [index] : [], where);
       }
     }
+    assert.ok(refusals > 1, `some were refused: ${refusals}`);
   }
 }
 for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 664], [393, 720], [412, 780], [430, 800], [844, 340]]) {
@@ -215,108 +251,109 @@ for (const [width, height] of [[1001, 777], [1003, 700]]) {
 
 chromiumOnly('15: a touch that starts beside a line and slides over it does nothing', PHONE, async (page) => {
   const touch = await touchscreen(page);
-  const { x, y, width } = await middle(page, 7);
-  const line = x + width / 2;
-  for (const [from, to] of [[line - 0.5, line + 0.5], [line + 0.5, line - 0.5]]) {
-    await touch('touchStart', [{ x: from, y, radius: 12 }]);
-    await touch('touchMove', [{ x: x + (from < line ? 30 : 10), y, radius: 12 }]);
-    await touch('touchMove', [{ x: to, y, radius: 12 }]);
-    await touch('touchEnd', []);
-    assert.deepEqual(await states(page), Array(25).fill('empty'));
+  for (const number of [FIRST[0], FIRST[2]]) {
+    await openBoard(page, number);
+    const { x, y, width } = await middle(page, 1);
+    const line = x + width / 2;
+    for (const [from, to] of [[line - 0.5, line + 0.5], [line + 0.5, line - 0.5]]) {
+      await touch('touchStart', [{ x: from, y, radius: 12 }]);
+      await touch('touchMove', [{ x: line + (from < line ? 10 : -10), y, radius: 12 }]);
+      await touch('touchMove', [{ x: to, y, radius: 12 }]);
+      await touch('touchEnd', []);
+      assert.deepEqual(await states(page), empty(number));
+    }
   }
 });
 
 // --- Double taps on buttons ---
 
-const centre = async (page, selector) => {
-  const { x, y, width, height } = await page.locator(selector).boundingBox();
-  return { x: x + width / 2, y: y + height / 2 };
-};
-const inBoard = async (page, { x, y }) => {
-  const box = await page.locator('#board').boundingBox();
-  return x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
-};
-const tapAt = (page, { x, y }) => (page.viewportSize().width < 1000 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
 async function doubleTap(page, selector, gap) {
+  await page.locator(selector).scrollIntoViewIfNeeded(); // the list can be longer than the screen
   const point = await centre(page, selector);
   await tapAt(page, point);
   if (gap) await page.waitForTimeout(gap);
   await tapAt(page, point);
   await page.waitForTimeout(50);
 }
-const openPanels = (page) => page.$$eval('dialog[open]', (all) => all.map(({ id }) => id));
 const SCREENS = { '390x664': PHONE, '320x568': phone(320, 568), '844x340': phone(844, 340), '1920x1080': COMPUTER };
 
 for (const [size, screen] of Object.entries(SCREENS)) {
-  visit(`18: double-tapping Yes only clears the board at ${size}`, screen, async (page) => {
-    await openBoard(page, 2);
-    for (const art of ART) {
-      await pickArt(page, art);
-      for (const gap of [0, 100, 250]) {
-        await page.click(square(0));
-        await page.click('#clear');
-        await doubleTap(page, '#clear-board .yes', gap);
-        assert.deepEqual(await states(page), Array(64).fill('empty'), `${art.name}, ${gap} ms apart`);
-        assert.deepEqual(await openPanels(page), []);
-      }
-    }
+  visit(`double-tapping Next Board only opens the next board at ${size}`, screen, async (page) => {
+    await solve(page, 0);
+    await doubleTap(page, '#next-board', 100);
+    assert.deepEqual([await openPanels(page), await page.textContent('#game h1'), await states(page)], [[], 'Board 2', empty(1)]);
   });
 
-  visit(`double-tapping Next Board only opens the next board at ${size}`, screen, async (page) => {
-    for (const art of ART) {
-      await pickArt(page, art);
-      await openBoard(page, 0);
-      if (!await isSolved(page)) await solve(page, 0);
-      await doubleTap(page, '#next-board', 100);
-      assert.deepEqual(await openPanels(page), [], art.name);
-      assert.deepEqual(await states(page), Array(36).fill('empty'), art.name);
+  visit(`double-tapping Boards, a board in the list or Continue does only that at ${size}`, screen, async (page) => {
+    await openBoard(page, 16);
+    await page.click(square(48));
+    const before = await states(page);
+    await page.waitForTimeout(450);
+    await doubleTap(page, '#open-list', 100);
+    assert.deepEqual([await page.isVisible('#list'), await openPanels(page)], [true, []]);
+    await page.waitForTimeout(450);
+    await doubleTap(page, '#continue', 100);
+    assert.deepEqual([await page.textContent('#game h1'), await openPanels(page), await states(page)], ['Board 17', [], before]);
+    for (const number of [0, 9, 17, 25, 29]) {
+      await page.press('#open-list', 'Enter');
+      await doubleTap(page, `.number >> nth=${number}`, 100);
+      assert.deepEqual([await page.textContent('#game h1'), await openPanels(page), await states(page)], [`Board ${number + 1}`, [], empty(number)]);
     }
   });
 
   visit(`double-tapping a button that opens or closes a panel does only that at ${size}`, screen, async (page) => {
-    await openBoard(page, 2);
-    for (const art of ART) {
-      await pickArt(page, art);
-      const before = [await states(page), await saved(page)];
-      for (const [open, close] of [['#how-to-play', '#help .close'], ['#open-menu', '#menu .close'], ['#clear', '#clear-board .no']]) {
+    const check = async (panels) => {
+      for (const [open, close] of panels) {
         await doubleTap(page, open, 100);
-        assert.deepEqual(await openPanels(page), [close.slice(1).split(' ')[0]], `${art.name}: ${open}`);
+        assert.deepEqual(await openPanels(page), [close.slice(1).split(' ')[0]], open);
         await page.waitForTimeout(400);
         await doubleTap(page, close, 100);
-        assert.deepEqual(await openPanels(page), [], `${art.name}: ${close}`);
+        assert.deepEqual(await openPanels(page), [], close);
         await page.waitForTimeout(400);
       }
-      assert.deepEqual([await states(page), await saved(page)], before, art.name);
-    }
-  });
+    };
+    const panels = [[HELP, '#help .close'], [MENU, '#menu .close']];
+    const before = [await states(page), await saved(page)];
+    await check([...panels, ['#clear', '#clear-board .no']]);
+    assert.deepEqual([await states(page), await saved(page)], before);
+    await page.press('#open-list', 'Enter');
+    await check(panels);
+    assert.equal(await page.isVisible('#list'), true);
+  }, { board: LAST });
 }
 
-visit('a quick first tap on the board counts right after a button, unless it is in the same place', PHONE, async (page) => {
-  await openBoard(page, 2);
-  await page.click('#clear');
-  const yes = await centre(page, '#clear-board .yes');
-  assert.ok(await inBoard(page, yes), 'the board is under the button');
-  // The first coin spot that isn't under the button.
-  const far = [];
-  for (const index of right(2)) {
-    const { x, y } = await middle(page, index);
-    if (Math.hypot(x - yes.x, y - yes.y) > 60) far.push({ index, x, y });
-  }
-  const [{ index, x, y }] = far;
-  await page.touchscreen.tap(yes.x, yes.y);
-  for (const state of ['mark', 'coin', 'empty', 'mark']) {
-    await page.touchscreen.tap(x, y);
-    assert.equal((await states(page))[index], state);
-  }
-  await page.waitForTimeout(450);
-  await page.touchscreen.tap(yes.x, yes.y);
-  assert.equal((await states(page)).filter((state) => state === 'mark').length, 2, 'the same place counts again after a moment');
+visit('64: after a board opens or a panel closes, taps in the same place count again after 0.4 seconds, but elsewhere at once', PHONE, async (page) => {
+  // Taps where the button was, at these times after it. `counts` says which do.
+  const check = async (selector, times, counts, name) => {
+    const point = await centre(page, selector);
+    await tapAt(page, point);
+    const start = Date.now();
+    const seen = [];
+    for (const time of times) {
+      await page.waitForTimeout(Math.max(0, start + time - Date.now()));
+      const before = await states(page);
+      await tapAt(page, point);
+      seen.push(JSON.stringify(await states(page)) !== JSON.stringify(before) || (await refused(page)).length > 0);
+    }
+    assert.deepEqual(seen, counts, name);
+  };
+  // Ignored taps don't start the wait over, and a quick double tap after it counts as two.
+  const [times, counts] = [[120, 260, 430, 480], [false, false, true, true]];
+  await page.press('#open-list', 'Enter');
+  await check('.number >> nth=17', times, counts, 'a board in the list');
+  await openBoard(page, 25);
+  await page.press('#clear', 'Enter');
+  await check('#clear-board .no', times, counts, 'closing a panel');
 
-  await openBoard(page, 0);
-  await solve(page, 0);
-  await page.tap('#next-board');
-  await page.tap(square(30)); // the bottom row, nearest the button
-  assert.equal((await states(page))[30], 'mark');
+  await openBoard(page, 28);
+  await page.press('#open-list', 'Enter');
+  await tapAt(page, await centre(page, '.number >> nth=1'));
+  await tapAt(page, await middle(page, 24)); // far from the button
+  assert.deepEqual(await states(page), empty(1).with(24, 'mark'));
+  await solve(page, 1);
+  await tapAt(page, await centre(page, '#next-board'));
+  await tapAt(page, await middle(page, 22)); // the bottom row, nearest the button
+  assert.equal((await states(page))[22], 'mark');
 });
 
 chromiumOnly('29: double taps, drags and pinches on the board never scroll or zoom', PHONE, async (page) => {
@@ -342,8 +379,8 @@ chromiumOnly('29: double taps, drags and pinches on the board never scroll or zo
   await drag(b, a);
   assert.deepEqual(await view(), still, 'drag');
 
-  const spread = async (centre, reach) => {
-    const fingers = (gap) => [{ x: centre.x - gap, y: centre.y }, { x: centre.x + gap, y: centre.y }];
+  const spread = async (from, reach) => {
+    const fingers = (gap) => [{ x: from.x - gap, y: from.y }, { x: from.x + gap, y: from.y }];
     await touch('touchStart', fingers(15));
     for (let gap = 20; gap <= reach; gap += 10) await touch('touchMove', fingers(gap));
     await touch('touchEnd', []);
@@ -373,23 +410,21 @@ visit('one signal each for mark, coin, clear, a refusal and solved', PHONE, asyn
   assert.equal(all.filter((name) => name === 'solved').length, 1);
 });
 
-const REFUSED = 'No coin there.';
-const GOAL = 'One coin per color, row and column. No touching.';
-const message = (page) => page.textContent('#message');
-const withClock = { setUp: (context) => context.clock.install() };
-// Stops the clock where it is, so that only runFor moves it.
-const stopClock = async (page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+const REFUSED = 'No coin there. 2 tries left.';
 
-visit('22: a wrong square refuses a coin, keeps its mark and costs nothing', PHONE, async (page) => {
+visit('22: a wrong square refuses a coin, keeps its mark and costs a try only the first time', PHONE, async (page) => {
   await coin(page, right(0)[0]);
   const index = wrong(0)[6];
   await page.tap(square(index));
   const [before, kept, label] = [await states(page), await saved(page), await page.getAttribute(square(index), 'aria-label')];
-  await page.tap(square(index));
-  assert.deepEqual(await refused(page), [index]);
-  assert.equal(await message(page), REFUSED);
-  assert.deepEqual(await states(page), before);
-  assert.deepEqual(await saved(page), kept);
+  assert.deepEqual(kept.tried, {});
+  for (let i = 0; i < 3; i++) {
+    await page.tap(square(index));
+    assert.deepEqual(await refused(page), [index]);
+    assert.equal(await message(page), REFUSED);
+    assert.deepEqual(await states(page), before);
+    assert.deepEqual(await saved(page), { ...kept, tried: { [BOARDS[0].id]: [index] } });
+  }
   assert.equal(await page.getAttribute(square(index), 'aria-label'), label);
   assert.match(label, /^Row \d, column \d, color [A-H], mark$/);
   assert.equal(await page.locator('#board [data-mistake]').count(), 0);
@@ -415,7 +450,7 @@ visit('51: a refusal is gone after a second, and trying again starts it over', P
   await page.click(square(second)); // a mark
   await page.click(square(first));
   await page.click(square(second));
-  assert.deepEqual(await refused(page), [second], 'only one shows');
+  assert.deepEqual([await refused(page), await message(page)], [[second], 'No coin there. 1 try left.'], 'only one shows');
   await page.clock.runFor(1000);
   assert.deepEqual(await refused(page), []);
 }, withClock);
@@ -482,27 +517,27 @@ visit('52: Enter, Space and the mouse are refused alike, and the focus stays, wi
   await page.focus(square(index));
   await page.keyboard.press('Enter');
   await signals(page);
-  const tries = { Enter: () => page.keyboard.press('Enter'), Space: () => page.keyboard.press('Space'), mouse: () => page.click(square(index)) };
-  for (const [name, tryIt] of Object.entries(tries)) {
+  const presses = { Enter: () => page.keyboard.press('Enter'), Space: () => page.keyboard.press('Space'), mouse: () => page.click(square(index)) };
+  for (const [name, tryIt] of Object.entries(presses)) {
     await tryIt();
     assert.deepEqual([await refused(page), await signals(page), await focused(page)], [[index], ['mistake'], index], name);
-    if (name !== 'mouse') assert.ok(await page.evaluate(() => document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'), name);
+    if (name !== 'mouse') assert.ok(await isFocusVisible(page), name);
   }
   await page.waitForTimeout(1100);
   assert.deepEqual([await refused(page), await focused(page)], [[], index]);
 });
 
-visit('53: the hidden line says every refusal, repeats too, and the solved message, but never the usual one', PHONE, async (page) => {
+visit('53: the hidden line says every refusal in full, repeats too, and the solved message, but never the usual one', PHONE, async (page) => {
   await page.evaluate(() => {
     window.said = [];
     const line = document.querySelector('#status');
     new MutationObserver(() => window.said.push(line.textContent)).observe(line, { childList: true });
   });
   const said = () => page.evaluate(() => window.said.splice(0));
-  assert.deepEqual(await page.$eval('#status', (one) => [one.getAttribute('role'), Boolean(one.closest('#game')), one.offsetWidth]), ['status', false, 1]);
+  assert.deepEqual(await page.$eval('#status', (one) => [one.getAttribute('role'), Boolean(one.closest('main')), one.offsetWidth]), ['status', false, 1]);
   assert.equal(await page.getAttribute('#message', 'role'), null, 'the message on the screen is not read out too');
 
-  const [index] = wrong(0);
+  const [index, other] = wrong(0);
   await page.click(square(index));
   await page.click(square(index));
   await page.waitForTimeout(1300);
@@ -512,6 +547,9 @@ visit('53: the hidden line says every refusal, repeats too, and the solved messa
   await page.click(square(index));
   await page.waitForTimeout(1300);
   assert.deepEqual(await said(), ['', REFUSED, '', REFUSED], 'emptied before each repeat');
+  await coin(page, other);
+  await page.waitForTimeout(200);
+  assert.deepEqual((await said()).filter(Boolean), ['No coin there. 1 try left.']);
   await solve(page, 0);
   await page.waitForTimeout(300);
   assert.deepEqual((await said()).filter(Boolean), ['Solved!']);
@@ -519,27 +557,15 @@ visit('53: the hidden line says every refusal, repeats too, and the solved messa
 
 // --- Solving, clearing, moving between boards ---
 
-visit('20: Next Board follows the 5x5 and 6x6, and the 8x8 points back to the boards', PHONE, async (page) => {
-  for (const number of [0, 1, 2]) {
-    assert.equal(await page.getAttribute(`#boards button >> nth=${number}`, 'aria-pressed'), 'true');
-    assert.equal(await page.isVisible('#next-board'), false);
-    await solve(page, number);
-    assert.match(await page.textContent('#message'), /^Solved!/);
-    assert.equal(await page.isVisible('#next-board'), number < 2);
-    if (number < 2) await page.click('#next-board');
-  }
-  assert.match(await page.textContent('#message'), /Pick a board/);
-  await openBoard(page, 0);
-  assert.equal((await states(page)).length, 25);
-});
-
 visit('54: a solved board reopens solved and silent, ignores taps, and can be played again after Clear', PHONE, async (page, open) => {
   await page.click(square(wrong(0)[0]));
   await solve(page, 0);
   const before = await states(page);
   const again = await open();
   await listenIn(again);
+  await openBoard(again, 0);
   assert.deepEqual([await message(again), await again.isVisible('#next-board')], ['Solved!', true]);
+  assert.equal(await again.getAttribute('#board', 'aria-label'), 'Board 1, 5×5, solved');
   await openBoard(again, 1);
   await openBoard(again, 0);
   for (const index of [wrong(0)[0], wrong(0)[1], right(0)[0]]) await again.click(square(index));
@@ -548,134 +574,152 @@ visit('54: a solved board reopens solved and silent, ignores taps, and can be pl
   assert.equal(await again.locator('[data-just-placed]').count(), 0);
   assert.equal(await isSolved(again), true);
   assert.equal(await again.locator('#board[data-just-solved]').count(), 0, 'the solved moment is not repeated');
-  await again.click('#clear');
-  await again.click('#clear-board .yes');
+  await clear(again);
   assert.equal(await isSolved(again), false);
-  assert.equal(await again.getAttribute('#boards button >> nth=0', 'aria-label'), '5×5, solved', 'it stays marked as solved');
+  await assertTries(again, 3);
+  await again.press('#open-list', 'Enter');
+  assert.equal(await again.getAttribute('.number >> nth=0', 'aria-label'), 'Board 1, 5×5, solved', 'it stays marked as solved');
+  assert.equal(await again.locator('.number[data-solved]').count(), 1);
+  await openBoard(again, 0);
   await solve(again, 0);
   assert.equal(await isSolved(again), true);
 });
 
-visit('18: Clear asks first, No keeps everything, and Yes empties only this board', PHONE, async (page) => {
+visit('18: Clear asks first, No keeps everything, and Yes empties only this board and gives three tries', PHONE, async (page) => {
   await page.click(square(3));
+  await refuse(page, wrong(0)[0]);
+  const first = await states(page);
   await openBoard(page, 1);
   await coin(page, right(1)[0]);
+  await refuse(page, wrong(1)[0]);
   const before = await states(page);
   for (const leave of [() => page.click('#clear-board .no'), () => page.keyboard.press('Escape')]) {
     await page.click('#clear');
     assert.equal(await page.isVisible('#clear-board'), true);
+    assert.match(await page.textContent('#clear-board p'), /three tries again/);
     await leave();
     assert.equal(await page.isVisible('#clear-board'), false);
     assert.deepEqual(await states(page), before);
+    await page.waitForTimeout(1050); // until the refusal is over
+    await assertTries(page, 2);
   }
   await page.click('#clear');
   await page.click('#clear-board .yes');
-  assert.deepEqual(await states(page), Array(36).fill('empty'));
+  assert.deepEqual(await states(page), empty(1));
+  await assertTries(page, 3);
+  await refuse(page, wrong(1)[0]);
+  await assertTries(page, 2, { isRefused: true }); // no square counts as tried any more
   await openBoard(page, 0);
-  assert.equal((await states(page))[3], 'mark');
+  assert.deepEqual(await states(page), first);
+  await assertTries(page, 2);
 });
 
-visit('21: How to Play opens on the first visit only, shows corner to corner and explains refusals', PHONE, async (page, open) => {
+visit('21: How to Play opens on the first visit only, and explains touching, refusals, tries, the restart and Erase', PHONE, async (page, open) => {
   assert.equal(await page.isVisible('#help'), true);
+  assert.equal(await page.isVisible('#list'), true, 'over the list');
   assert.equal(await page.locator('#help .rules li').count(), 3);
   assert.match(await page.textContent('#help .rules li >> nth=2'), /corner to corner/);
   assert.equal(await page.locator('#help .rules li >> nth=2 >> .square[data-state=coin][data-mistake]').count(), 2);
-  assert.equal(await page.isVisible(`text=A wrong square won't take a coin.`), true);
+  for (const words of [/A wrong square won't take a coin/, /one of your three tries/, /After three wrong tries, the board starts over/, /turn on Erase/]) {
+    assert.match(await page.textContent('#help .scroll'), words);
+  }
   await page.click('#help .close');
   const again = await open();
   assert.equal(await again.isVisible('#help'), false);
 }, { firstVisit: true });
 
-visit('21: How to Play can be reopened from every board without losing progress', PHONE, async (page) => {
-  for (const number of [0, 1, 2]) {
+visit('21: How to Play can be reopened from the list and every size of board without losing progress', PHONE, async (page) => {
+  for (const number of FIRST) {
     await openBoard(page, number);
     await coin(page, right(number)[0]);
     await refuse(page, wrong(number)[0]);
-    const before = await states(page);
-    await page.click('#how-to-play');
+    const before = [await states(page), await saved(page)];
+    await page.click(HELP);
     assert.equal(await page.isVisible('#help'), true);
     await page.click('#help .close');
     assert.equal(await page.isVisible('#help'), false);
-    assert.deepEqual(await states(page), before);
+    assert.deepEqual([await states(page), await saved(page)], before);
   }
+  await page.press('#open-list', 'Enter');
+  const before = await saved(page);
+  await page.click(HELP);
+  await page.click('#help .close');
+  assert.deepEqual([await page.isVisible('#list'), await saved(page)], [true, before]);
+});
+
+visit("65: every button's name includes the words it shows", phone(320, 568), async (page) => {
+  const check = async (least) => {
+    const names = await page.evaluate(() => [...document.querySelectorAll('.button')]
+      .filter((one) => one.checkVisibility({ visibilityProperty: true }))
+      .map((one) => [one.innerText.replaceAll('\n', '').trim(), one.getAttribute('aria-label') ?? one.innerText.trim()]));
+    assert.ok(names.length >= least, `${names.length} buttons`);
+    for (const [shown, name] of names) assert.ok(shown && name.includes(shown), `"${shown}" is named "${name}"`);
+  };
+  await solve(page, 0);
+  await check(5);
+  await clear(page);
+  await page.click(square(0));
+  await check(5);
+  await page.press('#open-list', 'Enter');
+  await check(33);
+  assert.equal(await page.textContent('#continue'), 'Continue Board 1');
+  await page.press(HELP, 'Enter');
+  await check(33);
 });
 
 // --- Patch edges ---
 
 visit('squares show the sides where their patch ends', PHONE, async (page) => {
-  const { patches } = BOARDS[0]; // aaaaa baacc baadc eeadd edddd
+  const { patches } = BOARDS[0];
   const edges = await page.$$eval('#board .square', (all) => all.map((one) => one.dataset.edges));
-  assert.equal(patches[0], 'aaaaa');
+  assert.deepEqual(patches, ['aaaaa', 'bcaac', 'bcccc', 'bdddc', 'dddec']);
   assert.equal(edges[0], 'top bottom left');
-  assert.equal(edges[1], 'top');
-  assert.equal(edges[6], 'left');
-  assert.equal(edges[24], 'right bottom');
+  assert.equal(edges[2], 'top');
+  assert.equal(edges[5], 'top right left');
+  assert.equal(edges[12], 'top bottom');
+  assert.equal(edges[23], 'top right bottom left');
 });
 
 // --- Saving ---
 
-visit('36: every board, the solved list and the open board survive closing and reopening', PHONE, async (page, open) => {
+visit('36: every board, used tries, tried squares and the solved list survive closing and reopening', PHONE, async (page, open) => {
   await solve(page, 0);
   await openBoard(page, 1);
-  await page.click(square(3));
-  await openBoard(page, 2);
-  await coin(page, right(2)[1]);
-  await page.click(square(wrong(2)[0]));
+  await page.click(square(wrong(1)[3]));
+  await openBoard(page, LAST);
+  await coin(page, right(LAST)[1]);
+  await refuse(page, wrong(LAST)[0]);
   const third = await states(page);
   await page.close();
   const again = await open();
+  assert.deepEqual(await again.$$eval('.number[data-solved]', (all) => all.map((one) => one.textContent)), ['1']);
+  await openBoard(again, LAST);
   assert.deepEqual(await states(again), third);
+  await assertTries(again, 2);
+  await again.click(square(wrong(LAST)[0]));
+  await assertTries(again, 2, { isRefused: true }); // this square was already tried
   await openBoard(again, 1);
-  assert.equal((await states(again))[3], 'mark');
+  assert.equal((await states(again))[wrong(1)[3]], 'mark');
+  await assertTries(again, 3);
   await openBoard(again, 0);
   assert.equal(await isSolved(again), true);
 });
 
-// A board from the first preview, with a coin on each wrong square in `bad`.
-const oldBoard = (number, coins, bad) => Array(BOARDS[number].patches.length ** 2).fill('empty')
-  .map((state, index) => (coins.includes(index) || bad.includes(index) ? 'coin' : state));
-const OLD = {
-  current: BOARDS[0].id,
-  squares: {
-    [BOARDS[0].id]: oldBoard(0, right(0), wrong(0).slice(0, 2)),
-    [BOARDS[1].id]: oldBoard(1, right(1).slice(0, 2), wrong(1).slice(3, 6)),
-  },
-  solved: [BOARDS[2].id],
-  seenHelp: true,
-  muted: true,
-  volume: 0.5,
-  reducedMotion: null,
-};
-for (const art of ['quilt', 'felt', 'twill']) visit(`36: a first-preview save with the ${art} look opens as Pixel with its wrong coins as marks, silently`, PHONE, async (page) => {
-  await listenIn(page);
-  await artShown(page, 'pixel');
-  assert.equal(await pressed(page, 'look'), 'Pixel');
-  const first = await states(page);
-  assert.equal(await isSolved(page), true, 'every right coin was there');
-  assert.deepEqual(wrong(0).slice(0, 3).map((index) => first[index]), ['mark', 'mark', 'empty']);
-  assert.equal(await message(page), 'Solved!');
-  assert.deepEqual([await refused(page), await page.textContent('#status'), await page.locator('[data-just-solved], [data-just-placed]').count()], [[], '', 0]);
-  const kept = await saved(page);
-  assert.deepEqual(kept.solved.toSorted(), [BOARDS[0].id, BOARDS[2].id]);
-  assert.deepEqual(kept.squares[BOARDS[0].id], first, 'the converted board is stored');
-  await openBoard(page, 1);
-  const second = await states(page);
-  assert.deepEqual(right(1).map((index) => second[index]), ['coin', 'coin', ...Array(4).fill('empty')]);
-  assert.deepEqual(wrong(1).slice(2, 7).map((index) => second[index]), ['empty', 'mark', 'mark', 'mark', 'empty']);
-  await page.waitForTimeout(1200);
-  assert.deepEqual(await signals(page), []);
-  for (const index of right(1).slice(2)) await coin(page, index);
-  assert.equal(await isSolved(page), true, 'and it can be finished');
-}, { firstVisit: true, setUp: startWith(JSON.stringify({ ...OLD, art })) });
-
-visit('37: only the preview\'s own save key is ever written', PHONE, async (page) => {
-  await page.evaluate(() => { localStorage.setItem('brick-breaker', 'theirs'); localStorage.setItem('penny-patch', 'full game'); });
+visit("37: only the game's own save key is ever written, and the preview's is never read", PHONE, async (page) => {
+  const theirs = { 'brick-breaker': 'theirs', 'penny-patch-preview': `{"solved":["${BOARDS[4].id}"],"seenHelp":true,"muted":true}` };
   await solve(page, 0);
-  await page.click('#clear');
-  await page.click('#clear-board .yes');
-  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).sort()), ['brick-breaker', 'penny-patch', KEY]);
-  assert.deepEqual(await page.evaluate(() => [localStorage['brick-breaker'], localStorage['penny-patch']]), ['theirs', 'full game']);
-  assert.equal((await saved(page)).current, BOARDS[0].id);
+  await clear(page);
+  await refuse(page, wrong(0)[0]);
+  assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), { ...theirs, [KEY]: JSON.stringify(await saved(page)) });
+  assert.deepEqual([(await saved(page)).current, (await saved(page)).muted], [BOARDS[0].id, false]);
+  await page.press('#open-list', 'Enter');
+  assert.deepEqual(await page.$$eval('.number[data-solved]', (all) => all.map((one) => one.textContent)), ['1']);
+}, {
+  setUp: (context) => context.addInitScript((id) => {
+    if (location.protocol !== 'http:') return;
+    localStorage['brick-breaker'] ??= 'theirs';
+    localStorage['penny-patch-preview'] ??= `{"solved":["${id}"],"seenHelp":true,"muted":true}`;
+  }, BOARDS[4].id),
 });
 
 visit('38: the game plays on when the browser blocks saving', PHONE, async (page) => {
@@ -683,15 +727,36 @@ visit('38: the game plays on when the browser blocks saving', PHONE, async (page
   await solve(page, 0);
   assert.equal(await isSolved(page), true);
   await page.click('#next-board');
+  await refuse(page, wrong(1)[0]);
   await openBoard(page, 0);
   assert.equal(await isSolved(page), true, 'kept until the page closes');
+  await openBoard(page, 1);
+  await assertTries(page, 2);
 }, {
   setUp: (context) => context.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
   }),
 });
 
-visit('38: the game opens and plays with a damaged save', PHONE, async (page) => {
+visit('38: the game opens and plays with a save that is cut short', PHONE, async (page) => {
   await solve(page, 0);
   assert.equal(await isSolved(page), true);
-}, { setUp: (context) => context.addInitScript((key) => { if (location.protocol === 'http:') localStorage.setItem(key, '{"squares":{"5-20":["coin"'); }, KEY) });
+}, { setUp: startWith(`{"squares":{"${BOARDS[0].id}":["coin"`) });
+
+visit('38: damaged tries go back to three, and the board stays and plays', PHONE, async (page) => {
+  const [first, second, third] = wrong(0);
+  assert.deepEqual(await states(page), empty(0).with(first, 'mark').with(right(0)[0], 'coin'));
+  await assertTries(page, 3);
+  for (const [index, left] of [[first, 2], [second, 1]]) {
+    if ((await states(page))[index] === 'empty') await page.click(square(index));
+    await page.click(square(index));
+    await assertTries(page, left, { isRefused: true });
+  }
+  assert.equal((await states(page))[third], 'empty');
+}, {
+  setUp: startWith(JSON.stringify({
+    seenHelp: true,
+    squares: { [BOARDS[0].id]: empty(0).with(wrong(0)[0], 'mark').with(right(0)[0], 'coin') },
+    tried: { [BOARDS[0].id]: wrong(0).slice(0, 3) },
+  })),
+});

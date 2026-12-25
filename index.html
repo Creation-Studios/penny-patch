@@ -3,19 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Coin puzzle</title>
+  <title>Penny Patch</title>
+  <meta name="description" content="Work out where the coins go on 30 boards of colored blocks, using logic alone.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!-- The words come from data/text.js. The game shows once its art has loaded. -->
+  <main id="list" hidden>
+    <header>
+      <h1></h1>
+      <button type="button" class="button how-to-play"><span class="long"></span><span class="short"></span></button>
+      <button type="button" class="button open-menu"></button>
+    </header>
+    <button type="button" class="button" id="continue" hidden></button>
+  </main>
+
   <main id="game" hidden>
     <header>
-      <h1 id="name"></h1>
-      <button type="button" class="button" id="how-to-play"><span class="long"></span><span class="short"></span></button>
-      <button type="button" class="button" id="open-menu"></button>
+      <h1></h1>
+      <button type="button" class="button how-to-play"><span class="long"></span><span class="short"></span></button>
+      <button type="button" class="button open-menu"></button>
     </header>
-    <div id="boards" role="group"></div>
+    <div id="tools">
+      <button type="button" class="button" id="open-list"></button>
+      <div id="tries" role="img"><span class="words"></span><span class="try"></span><span class="try"></span><span class="try"></span></div>
+      <button type="button" class="button" id="erase" aria-pressed="false"></button>
+    </div>
     <div id="board" role="group"></div>
     <footer>
       <p id="message"></p>
@@ -31,6 +45,8 @@
     <div class="scroll" tabindex="0">
       <p class="intro"></p>
       <p class="refusals"></p>
+      <p class="restart"></p>
+      <p class="erasing"></p>
       <p class="pictures"></p>
       <ul class="rules"></ul>
       <p class="keys"></p>
@@ -45,10 +61,6 @@
     <h2 id="menu-title"></h2>
     <div class="scroll" tabindex="0">
       <div id="settings"></div>
-      <div id="to-try">
-        <h2></h2>
-        <ol></ol>
-      </div>
     </div>
     <div class="choices">
       <button type="button" class="button more"></button>
@@ -56,12 +68,21 @@
     </div>
   </dialog>
 
-  <dialog id="clear-board" aria-labelledby="clear-board-title">
+  <!-- data-long-guard: see src/double-tap.js. -->
+  <dialog id="clear-board" class="question" aria-labelledby="clear-board-title" aria-describedby="clear-board-detail">
     <h2 id="clear-board-title"></h2>
-    <p></p>
+    <p id="clear-board-detail"></p>
     <div class="choices">
       <button type="button" class="button no" autofocus></button>
-      <button type="button" class="button yes"></button>
+      <button type="button" class="button yes" data-long-guard></button>
+    </div>
+  </dialog>
+
+  <dialog id="out-of-tries" class="question" aria-labelledby="out-of-tries-title" aria-describedby="out-of-tries-detail">
+    <h2 id="out-of-tries-title"></h2>
+    <p id="out-of-tries-detail"></p>
+    <div class="choices">
+      <button type="button" class="button start-again" data-long-guard autofocus></button>
     </div>
   </dialog>
 

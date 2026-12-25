@@ -6,7 +6,7 @@ import { BOARDS } from '../data/boards.js';
 import { TEXT } from '../data/text.js';
 import { findMistakes } from '../src/rules.js';
 import { Puzzle } from '../src/puzzle.js';
-import { loadSave, store } from '../src/save.js';
+import { keepBoard, loadSave, store } from '../src/save.js';
 
 const STRIPES = ['aaaaa', 'bbbbb', 'ccccc', 'ddddd', 'eeeee'];
 const PILLARS = Array(5).fill('abcde');
@@ -15,19 +15,31 @@ const GOOD = at(0, 2, 4, 1, 3);
 const BOARD = { patches: STRIPES, coins: GOOD };
 const wrongSquares = ({ patches, coins }) => [...Array(patches.length ** 2).keys()].filter((index) => !coins.includes(index));
 const countSquares = ({ patches }) => patches.length ** 2;
-const KEY = 'penny-patch-preview';
+const KEY = 'penny-patch';
 
-// Plays a board at random, clearing it now and then, and checks it after every tap.
+// Plays a board at random, starting over when it's solved or out of tries, and
+// checks it after every tap.
 function playAtRandom(board, taps, check) {
   let state = 15;
   const random = (below) => { state = (state * 48271) % 2147483647; return state % below; };
+  const pick = (all) => all[random(all.length)];
   const puzzle = new Puzzle(board);
+  let restarts = 0;
   for (let i = 0; i < taps; i++) {
-    // Half the taps go to a coin's spot, so boards fill up and get solved.
-    puzzle.tap(random(2) ? board.coins[random(board.coins.length)] : random(puzzle.squares.length));
+    // Most taps go to a spot that needs its coin, so boards fill up and get solved.
+    const kind = random(10);
+    if (kind === 0) puzzle.erase(random(puzzle.squares.length));
+    else if (kind < 3) {
+      const index = random(puzzle.squares.length);
+      puzzle.tap(index);
+      check(puzzle);
+      puzzle.tap(index);
+    } else puzzle.tap(pick(board.coins.filter((index) => puzzle.squares[index] !== 'coin')));
     check(puzzle);
-    if (puzzle.solved || random(400) === 0) puzzle.clear();
+    if (puzzle.isOut) restarts++;
+    if (puzzle.solved || puzzle.isOut) puzzle.clear();
   }
+  assert.ok(restarts > 0, 'it ran out of tries along the way');
 }
 
 for (const board of BOARDS) {
@@ -123,6 +135,68 @@ test('54: a solved board ignores taps until it is cleared', () => {
   assert.equal(puzzle.tap(marked), 'mark');
 });
 
+test('58: only the first try on each wrong square costs a try', () => {
+  const [first, second] = wrongSquares(BOARD);
+  const puzzle = new Puzzle(BOARD);
+  const free = (run) => { const before = puzzle.tries; run(); assert.equal(puzzle.tries, before); };
+  assert.equal(puzzle.tries, 3);
+  free(() => { puzzle.tap(first); puzzle.erase(first); puzzle.tap(first); }); // marking and erasing
+  free(() => { for (let i = 0; i < 3; i++) puzzle.tap(GOOD[0]); }); // a coin put down and taken off
+  puzzle.tap(first);
+  assert.equal(puzzle.tries, 2);
+  free(() => { puzzle.tap(first); puzzle.erase(first); puzzle.tap(first); puzzle.tap(first); });
+  puzzle.tap(second);
+  puzzle.tap(second);
+  assert.equal(puzzle.tries, 1);
+  puzzle.clear();
+  assert.equal(puzzle.tries, 3);
+  puzzle.tap(first);
+  puzzle.tap(first);
+  assert.equal(puzzle.tries, 2, 'after Clear no square counts as tried');
+});
+
+test('61: after the third wrong try nothing works until the board is cleared', () => {
+  const puzzle = new Puzzle(BOARD);
+  for (const index of wrongSquares(BOARD).slice(0, 3)) {
+    assert.equal(puzzle.isOut, false);
+    puzzle.tap(index);
+    assert.equal(puzzle.tap(index), 'refused');
+  }
+  assert.equal(puzzle.isOut, true);
+  const before = [...puzzle.squares];
+  for (let index = 0; index < 25; index++) {
+    assert.equal(puzzle.tap(index), null);
+    assert.equal(puzzle.erase(index), null);
+  }
+  assert.deepEqual(puzzle.squares, before);
+  puzzle.clear();
+  assert.deepEqual([puzzle.squares, puzzle.tries, puzzle.tap(0)], [Array(25).fill('mark', 0, 1).fill('empty', 1), 3, 'mark']);
+});
+
+test('63: erasing empties a mark or a coin, and does nothing to an empty square or a solved board', () => {
+  const [index] = wrongSquares(BOARD);
+  const puzzle = new Puzzle(BOARD);
+  assert.equal(puzzle.erase(index), null);
+  puzzle.tap(index);
+  puzzle.tap(GOOD[0]);
+  puzzle.tap(GOOD[0]);
+  assert.equal(puzzle.erase(index), 'empty');
+  assert.equal(puzzle.erase(GOOD[0]), 'empty');
+  assert.deepEqual([puzzle.squares, puzzle.tries], [Array(25).fill('empty'), 3]);
+  for (const coin of GOOD) { puzzle.tap(coin); puzzle.tap(coin); }
+  assert.equal(puzzle.erase(GOOD[0]), null);
+  assert.equal(puzzle.solved, true);
+});
+
+for (const board of BOARDS) {
+  test(`66: double-tapping every square of board ${board.id} in order runs out of tries`, () => {
+    const puzzle = new Puzzle(board);
+    for (let index = 0; index < countSquares(board) && !puzzle.isOut; index++) { puzzle.tap(index); puzzle.tap(index); }
+    assert.equal(puzzle.isOut, true);
+    assert.equal(puzzle.solved, false);
+  });
+}
+
 // --- The rules themselves, which check the boards and the How to Play pictures ---
 
 test('1: two coins in one color break a rule', () => {
@@ -175,60 +249,81 @@ beforeEach(() => {
     setItem: (key, value) => kept.set(key, value),
   };
 });
-const fresh = { current: BOARDS[0].id, squares: {}, solved: [], seenHelp: false, art: 'pixel', muted: false, volume: 1, reducedMotion: null };
+const fresh = { current: null, squares: {}, tried: {}, solved: [], seenHelp: false, muted: false, volume: 1, reducedMotion: null };
 
 test('36: what is stored comes back', () => {
-  const squares = Array(25).fill('empty').with(BOARDS[0].coins[1], 'coin').with(wrongSquares(BOARDS[0])[0], 'mark');
-  const save = { current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, solved: [BOARDS[1].id], seenHelp: true, art: 'toy', muted: true, volume: 0.5, reducedMotion: false };
+  const [first, second] = wrongSquares(BOARDS[0]);
+  const squares = Array(25).fill('empty').with(BOARDS[0].coins[1], 'coin').with(first, 'mark');
+  const save = {
+    current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, tried: { [BOARDS[0].id]: [first, second] }, solved: [BOARDS[1].id],
+    seenHelp: true, muted: true, volume: 0.5, reducedMotion: false,
+  };
   store(save);
   assert.deepEqual(loadSave(BOARDS), save);
 });
 
-test('36: in a save from the first preview, wrong coins become marks, an old look becomes Pixel and everything else stays', () => {
-  const [board, , last] = BOARDS;
+test('36, 62: a started board is kept, and an empty one or one out of tries is not', () => {
+  const [board] = BOARDS;
   const [first, second, third] = wrongSquares(board);
-  const old = {
-    current: last.id,
-    squares: { [board.id]: Array(25).fill('empty').with(first, 'coin').with(second, 'coin').with(third, 'mark').with(board.coins[0], 'coin').with(board.coins[1], 'mark') },
-    solved: [BOARDS[1].id], seenHelp: true, muted: true, volume: 0.25, reducedMotion: true,
-  };
-  for (const art of ['quilt', 'felt', 'twill']) {
-    localStorage.setItem(KEY, JSON.stringify({ ...old, art }));
-    const save = loadSave(BOARDS);
-    assert.deepEqual(save, { ...old, art: 'pixel', squares: { [board.id]: old.squares[board.id].with(first, 'mark').with(second, 'mark') } });
-    store(save);
-    assert.deepEqual(loadSave(BOARDS), save, 'converting it again changes nothing');
-  }
+  const save = structuredClone(fresh);
+  const puzzle = new Puzzle(board);
+  const kept = () => { keepBoard(save, board.id, puzzle); return [save.squares[board.id], save.tried[board.id]]; };
+  assert.deepEqual(kept(), [undefined, undefined]);
+  puzzle.tap(first);
+  assert.deepEqual(kept(), [Array(25).fill('empty').with(first, 'mark'), undefined]);
+  puzzle.tap(first);
+  puzzle.erase(first);
+  assert.deepEqual(kept(), [Array(25).fill('empty'), [first]], 'a used try is enough');
+  for (const index of [second, third]) { puzzle.tap(index); puzzle.tap(index); }
+  assert.equal(puzzle.isOut, true);
+  assert.deepEqual(kept(), [undefined, undefined], 'saved as started over at once');
+  assert.deepEqual(save, fresh);
 });
 
-test('36: an old board left with every right coin counts as solved, once', () => {
+test('36: a board saved with every right coin counts as solved, once', () => {
   for (const board of BOARDS) {
     const squares = Array(countSquares(board)).fill('empty');
     for (const index of board.coins) squares[index] = 'coin';
-    squares[wrongSquares(board)[0]] = 'coin';
     for (const solved of [[], [board.id]]) {
       localStorage.setItem(KEY, JSON.stringify({ squares: { [board.id]: squares }, solved }));
-      const save = loadSave(BOARDS);
-      assert.deepEqual(save.solved, [board.id]);
-      assert.equal(new Puzzle(board, save.squares[board.id]).solved, true);
+      assert.deepEqual(loadSave(BOARDS).solved, [board.id]);
     }
     localStorage.setItem(KEY, JSON.stringify({ squares: { [board.id]: squares.with(board.coins[0], 'mark') } }));
     assert.deepEqual(loadSave(BOARDS).solved, [], 'one coin short');
   }
 });
 
+test('38: a damaged board opens empty with three tries, and damaged tries go back to three', () => {
+  const [board] = BOARDS;
+  const [first, second, third] = wrongSquares(board);
+  const good = Array(25).fill('empty').with(first, 'mark').with(board.coins[0], 'coin');
+  const load = (squares, tried) => {
+    localStorage.setItem(KEY, JSON.stringify({ squares: { [board.id]: squares }, tried: { [board.id]: tried } }));
+    const save = loadSave(BOARDS);
+    return [save.squares[board.id], save.tried[board.id]];
+  };
+  assert.deepEqual(load(good, [first, second]), [good, [first, second]]);
+  for (const squares of [good.slice(1), [...good, 'empty'], good.with(4, 'dragon'), good.with(second, 'coin'), 'coin', null, undefined]) {
+    assert.deepEqual(load(squares, [first]), [undefined, undefined], JSON.stringify(squares));
+  }
+  for (const tried of [[first, second, third], [first, first], [board.coins[0]], [-1], [25], [1.5], [String(first)], [null], { 0: first, length: 1 }, 2, 'x', null, undefined]) {
+    assert.deepEqual(load(good, tried), [good, undefined], JSON.stringify(tried));
+  }
+});
+
 test('38: damaged saves fall back to a fresh start, keeping the good parts', () => {
-  for (const text of ['', '{', 'null', '7', '"x"', '[]', '{"squares":null,"solved":3,"current":{}}']) {
+  for (const text of ['', '{', 'null', '7', '"x"', '[]', '{"squares":null,"tried":null,"solved":3,"current":{}}', '{"squares":5,"tried":"x"}']) {
     localStorage.setItem(KEY, text);
     assert.deepEqual(loadSave(BOARDS), fresh, text);
   }
-  const good = Array(36).fill('mark');
+  const good = Array(countSquares(BOARDS[1])).fill('mark');
   localStorage.setItem(KEY, JSON.stringify({
     current: 'gone',
-    squares: { [BOARDS[0].id]: ['coin'], [BOARDS[1].id]: good, [BOARDS[2].id]: Array(64).fill('dragon'), other: [] },
+    squares: { [BOARDS[0].id]: ['coin'], [BOARDS[1].id]: good, [BOARDS[2].id]: Array(countSquares(BOARDS[2])).fill('dragon'), other: [] },
+    tried: { other: [1] },
     solved: ['gone', BOARDS[1].id],
     seenHelp: 'yes',
-    art: '../secret',
+    look: '../secret',
     muted: 1,
     volume: 40,
     reducedMotion: 'no',

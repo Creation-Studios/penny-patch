@@ -37,7 +37,6 @@ export function listen(board, onTap) {
   });
 
   board.addEventListener('keydown', (event) => {
-    if (event.repeat && event.key === 'Enter') event.preventDefault(); // holding it is one tap
     const step = STEPS[event.key];
     const square = squareAt(event);
     if (!step || !square) return;

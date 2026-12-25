@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { NAMES, renderSound } from '../audio/sound.js';
 import {
-  PHONE, clear, coin, openBoard, press, refuse, right, solve, square, startWith, states, visit, wrong,
+  MENU, PHONE, clear, coin, openBoard, press, refuse, right, solve, square, startWith, states, visit, wrong,
 } from './visit.js';
 
 test('34: five effects, each short, different, unclipped and free of clicks', () => {
@@ -152,8 +152,36 @@ visit('34: each action plays its own effect in the game', PHONE, async (page) =>
   assert.deepEqual(await started(page), [], 'reopening a solved board is silent');
 }, withSpy);
 
+visit('34, 61: the third wrong try plays only the mistake effect, and Start Again only the clear effect', PHONE, async (page) => {
+  const [first, second, third] = wrong(0);
+  await refuse(page, first);
+  await refuse(page, second);
+  await page.click(square(third));
+  await heard(page, 'mark', 'mistake', 'mark', 'mistake', 'mark');
+  await page.click(square(third));
+  await heard(page, 'mistake');
+  await page.waitForSelector('#out-of-tries[open]');
+  await page.waitForTimeout(600);
+  assert.deepEqual(await started(page), [], 'the panel opens silently');
+  await page.click('.start-again');
+  await heard(page, 'clear');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await started(page), []);
+}, withSpy);
+
+visit('34, 63: erasing plays the clear effect, and tapping an empty square with Erase on plays nothing', PHONE, async (page) => {
+  await page.click(square(0));
+  await page.click('#erase');
+  await heard(page, 'mark');
+  await page.click(square(0));
+  await heard(page, 'clear');
+  await page.click(square(0));
+  await page.waitForTimeout(200);
+  assert.deepEqual(await started(page), []);
+}, withSpy);
+
 visit('35: the Sound and Volume controls work, and play a coin at the new level', PHONE, async (page) => {
-  await page.click('#open-menu');
+  await page.click(MENU);
   for (const [words, wanted] of [['1', 0.0625], ['2', 0.25], ['3', 0.5625], ['4', 1]]) {
     await press(page, 'volume', words);
     await heard(page, 'coin');
@@ -169,7 +197,7 @@ visit('35: the Sound and Volume controls work, and play a coin at the new level'
   assert.deepEqual(await started(page), []);
   assert.equal(await level(page), 0, 'changing volume does not unmute');
 
-  await page.click('#open-menu');
+  await page.click(MENU);
   await press(page, 'sound', 'On');
   await heard(page, 'coin');
   await levelIs(page, 0.25);
@@ -179,7 +207,7 @@ visit('35: a saved mute and volume are in force from the first tap', PHONE, asyn
   await page.click(square(0));
   await page.waitForTimeout(300);
   assert.deepEqual(await started(page), []);
-  await page.click('#open-menu');
+  await page.click(MENU);
   await press(page, 'sound', 'On');
   await heard(page, 'coin');
   await levelIs(page, 0.5625);
@@ -205,7 +233,7 @@ for (const [name, script] of [
     const [spot] = right(0);
     await coin(page, spot);
     await refuse(page, wrong(0)[0]);
-    await page.click('#open-menu');
+    await page.click(MENU);
     await press(page, 'volume', '2');
     await press(page, 'sound', 'Off');
     await page.click('#menu .close');

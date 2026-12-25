@@ -57,7 +57,7 @@ test('11: the boards go by size, then hardest step, then how often it is needed,
   }
 });
 
-test('11: every size starts with a board that needs step 2 at most and ends with one that needs step 5', () => {
+test('11: every size starts with a board whose hardest step is 2 and ends with one that needs step 5', () => {
   for (const size of [5, 6, 7, 8]) {
     const hardest = RANKS.filter((rank) => rank[0] === size).map((rank) => rank[1]);
     assert.deepEqual([hardest[0], hardest.at(-1)], [2, 5], `${size}x${size}`);

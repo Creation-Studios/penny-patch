@@ -1,20 +1,22 @@
-// Fitting the screen, reading, and motion, each checked with every art sample
-// on. The numbers in the test names are the check numbers in the ticket's plan.
+// Fitting the screen, reading, and motion, all in Toy World. The numbers in the
+// test names are the check numbers in the ticket's plan.
 import assert from 'node:assert/strict';
-import { ART } from '../data/art.js';
+import { BOARDS } from '../data/boards.js';
 import {
-  COMPUTER, PHONE, artShown, clear, coin, middle, openBoard, phone, pickArt, press, refuse, refused, right, solve, square, visit, wrong,
+  COMPUTER, FIRST, HELP, LAST, MENU, PHONE, artShown, clear, coin, message, middle, openBoard, phone, press, refuse, refused, right, solve, square, visit, wrong,
 } from './visit.js';
 
-// Check 24's five sizes, then two more small phones.
-const SIZES = [[320, 568], [390, 664], [390, 844], [844, 340], [1920, 1080], [375, 553], [568, 320]];
+// Check 24's five sizes, with check 55's board widths, then two more small phones.
+const SIZES = [[320, 568, 304], [390, 664, 374], [390, 844, 374], [844, 340, 324], [1920, 1080, 640], [375, 553, 359], [568, 320, 304]];
+const screenOf = (width, height) => (width < 1000 ? phone(width, height) : COMPUTER);
 
 // Everything on the board screen is on the screen, whole, and apart.
 const findBoardProblems = (page) => page.evaluate(() => {
-  const parts = [...document.querySelectorAll('h1, #game .button, #board, #message')].filter((one) => one.checkVisibility());
+  const parts = [...document.querySelectorAll('#game h1, #game .button, #tries, #board, #message')].filter((one) => one.checkVisibility());
   const boxes = parts.map((one) => ({ name: one.id || one.textContent, box: one.getBoundingClientRect(), one }));
   const found = [];
   const { scrollWidth, scrollHeight } = document.documentElement;
+  if (boxes.length < 9) found.push(`only ${boxes.length} parts`);
   if (scrollWidth > innerWidth || scrollHeight > innerHeight) found.push(`page is ${scrollWidth}x${scrollHeight}`);
   boxes.forEach(({ name, box, one }, i) => {
     if (box.left < 0 || box.top < 0 || box.right > innerWidth + 0.01 || box.bottom > innerHeight + 0.01) found.push(`${name} is off the screen`);
@@ -23,6 +25,22 @@ const findBoardProblems = (page) => page.evaluate(() => {
       const apart = box.right <= other.box.left + 0.01 || other.box.right <= box.left + 0.01
         || box.bottom <= other.box.top + 0.01 || other.box.bottom <= box.top + 0.01;
       if (!apart) found.push(`${name} overlaps ${other.name}`);
+    }
+  });
+  return found;
+});
+
+// The list may be taller than the screen, but not wider, and nothing in it is cut
+// off or overlaps.
+const findListProblems = (page) => page.evaluate(() => {
+  const boxes = [...document.querySelectorAll('#list h1, #list h2, #list .button')].filter((one) => one.checkVisibility())
+    .map((one) => ({ name: one.textContent, box: one.getBoundingClientRect(), one }));
+  const found = [];
+  if (document.documentElement.scrollWidth > innerWidth) found.push('it scrolls sideways');
+  boxes.forEach(({ name, box, one }, i) => {
+    if (box.left < 0 || box.right > innerWidth || one.scrollWidth > one.clientWidth + 1) found.push(`${name} is cut off`);
+    for (const { name: other, box: next } of boxes.slice(i + 1)) {
+      if (box.right > next.left && next.right > box.left && box.bottom > next.top && next.bottom > box.top) found.push(`${name} overlaps ${other}`);
     }
   });
   return found;
@@ -38,6 +56,7 @@ async function findPopUpProblems(page) {
     const box = popUp.getBoundingClientRect();
     const found = [];
     if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) found.push(`${popUp.id} is off the screen`);
+    if (!scroll && popUp.scrollHeight > popUp.clientHeight) found.push(`${popUp.id} is cut off below`);
     for (const one of popUp.querySelectorAll('h2, p, li, .button')) {
       if (!one.checkVisibility()) continue;
       const inner = one.getBoundingClientRect();
@@ -57,56 +76,74 @@ async function findPopUpProblems(page) {
     const { found, hasMore } = await look();
     all.push(...found);
     if (!hasMore) return all;
-    if (presses === 6) return [...all, 'More never reaches the end'];
+    if (presses === 8) return [...all, 'More never reaches the end'];
     await page.click('dialog[open] .more');
     await page.waitForTimeout(100);
   }
 }
 
-for (const art of ART) {
-  for (const [width, height] of SIZES) {
-    const options = { ...(width < 1000 ? phone(width, height) : COMPUTER), reducedMotion: 'reduce' };
-    visit(`23, 24: ${art.name} fits at ${width}x${height}`, options, async (page) => {
-      await pickArt(page, art);
-      for (const number of [0, 1, 2]) {
-        await openBoard(page, number);
-        assert.deepEqual(await findBoardProblems(page), [], `board ${number}`);
-        await solve(page, number);
-        assert.deepEqual(await findBoardProblems(page), [], `board ${number}, solved`);
-      }
-      const { width: across, height: down } = await middle(page, 0); // on the 8x8
+const PANELS = [[HELP, '#help .close'], [MENU, '#menu .close'], ['#clear', '#clear-board .no']];
+const runOut = async (page, number) => { for (const index of wrong(number).slice(0, 3)) await refuse(page, index); };
+
+for (const [width, height, board] of SIZES) {
+  visit(`23, 24, 55: every screen and panel fits at ${width}x${height}`, { ...screenOf(width, height), reducedMotion: 'reduce' }, async (page) => {
+    await artShown(page);
+    for (const number of [...FIRST, LAST]) {
+      await openBoard(page, number);
+      const size = BOARDS[number].patches.length;
+      assert.deepEqual(await findBoardProblems(page), [], `board ${number + 1}`);
+      assert.equal(await page.$eval('#board', (one) => one.getBoundingClientRect().width), board, 'the board is as wide as in the preview');
+      const { width: across, height: down } = await middle(page, 0);
       const least = width >= 375 && width < height ? 44 : 38;
-      assert.ok(across >= least && down >= least - 0.01, `squares are ${across} by ${down}`);
+      assert.ok(size < 7 || (across >= least && down >= least - 0.01), `squares are ${across} by ${down}`);
+      await solve(page, number);
+      assert.deepEqual(await findBoardProblems(page), [], `board ${number + 1}, solved`);
+    }
+    for (const [button, close] of PANELS) {
+      await page.press(button, 'Enter');
+      await page.waitForTimeout(50);
+      assert.deepEqual(await findPopUpProblems(page), []);
+      await page.press(close, 'Enter');
+    }
+    await clear(page);
+    await runOut(page, LAST);
+    await page.waitForSelector('#out-of-tries[open]');
+    assert.deepEqual(await findPopUpProblems(page), []);
+    await page.keyboard.press('Escape');
 
-      for (const [button, close] of [['#how-to-play', '#help .close'], ['#open-menu', '#menu .close'], ['#clear', '#clear-board .no']]) {
-        await page.click(button);
-        await page.waitForTimeout(50);
-        assert.deepEqual(await findPopUpProblems(page), []);
-        await page.click(close);
-      }
-    });
-  }
-}
+    await coin(page, right(LAST)[0]);
+    await page.press('#open-list', 'Enter');
+    assert.equal(await page.isVisible('#continue'), true);
+    assert.deepEqual(await findListProblems(page), []);
+    assert.equal(await page.$eval('.numbers', (one) => getComputedStyle(one).gridTemplateColumns.split(' ').length), width < 560 ? 4 : 8);
+  });
 
-const PARTS = ['#name', '#how-to-play', '#open-menu', '#boards', '#board', '#clear'];
-for (const [width, height] of SIZES) {
-  visit(`55: the board and buttons stay put when a coin is refused at ${width}x${height}`, width < 1000 ? phone(width, height) : COMPUTER, async (page) => {
-    const places = () => page.evaluate((parts) => parts.map((one) => {
+  visit(`55: the board and buttons stay put whatever the message says and when it is solved at ${width}x${height}`, screenOf(width, height), async (page) => {
+    await artShown(page);
+    const parts = ['#game .how-to-play', '#game .open-menu', '#open-list', '#tries', '#erase', '#board', '#clear'];
+    const places = () => page.evaluate((all) => all.map((one) => {
       const { x, y, width: across, height: down } = document.querySelector(one).getBoundingClientRect();
       return [one, x, y, across, down];
-    }), PARTS);
-    for (const art of ART) {
-      await pickArt(page, art);
-      for (const number of [0, 1, 2]) {
-        await openBoard(page, number);
-        const before = await places();
-        await refuse(page, wrong(number)[0]);
-        assert.equal(await page.textContent('#message'), 'No coin there.');
-        assert.deepEqual(await places(), before, art.name);
+    }), parts);
+    for (const number of [...FIRST, LAST]) {
+      await openBoard(page, number);
+      const before = await places();
+      const check = async (words) => {
+        assert.match(await message(page), words);
+        assert.deepEqual(await places(), before, `board ${number + 1}: ${words}`);
         assert.deepEqual(await findBoardProblems(page), []);
-        await clear(page);
-        assert.deepEqual(await places(), before, art.name);
+      };
+      await check(/^One coin/);
+      for (const [index, words] of wrong(number).slice(0, 3).map((one, at) => [one, [/2 tries left/, /1 try left/, /No tries left/][at]])) {
+        await refuse(page, index);
+        await check(words);
       }
+      await openBoard(page, number); // leaves before the panel opens
+      await page.click('#erase');
+      await check(/^Erasing/);
+      await page.click('#erase');
+      await solve(page, number);
+      await check(/^Solved/);
     }
   });
 }
@@ -126,16 +163,46 @@ const readable = (page) => page.evaluate(() => {
     return 'rgb(255, 255, 255)';
   };
   const found = [];
-  const texts = [...document.querySelectorAll('h1, h2, p, li, .button, a')].filter((one) => one.checkVisibility() && one.textContent);
+  const texts = [...document.querySelectorAll('h1, h2, p, li, .words, .button')].filter((one) => one.checkVisibility() && one.textContent);
   for (const one of texts) {
     const { color, fontSize } = getComputedStyle(one);
     const [a, b] = [light(color), light(behind(one))];
     const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     if (contrast < 4.5 || parseFloat(fontSize) < 16) found.push(`${one.textContent}: ${contrast.toFixed(1)}, ${fontSize}`);
     const { width, height } = one.getBoundingClientRect();
-    if (one.matches('.button, a') && (width < 44 || height < 44)) found.push(`${one.textContent}: ${width}x${height}`);
+    if (one.matches('.button') && (width < 44 || height < 44)) found.push(`${one.textContent}: ${width}x${height}`);
   }
   return { found, count: texts.length };
+});
+
+visit('31: text and buttons are big and clear enough on every screen and panel', phone(320, 568), async (page) => {
+  await artShown(page);
+  const check = async (name, least = 8) => {
+    const { found, count } = await readable(page);
+    assert.deepEqual(found, [], name);
+    assert.ok(count >= least, `${name}: ${count} texts`);
+  };
+  await check('board');
+  for (const [button, close] of PANELS) {
+    await page.press(button, 'Enter');
+    await check(button);
+    await page.press(close, 'Enter');
+  }
+  await refuse(page, wrong(0)[0]);
+  await check('refused');
+  await page.click('#erase');
+  await check('erasing');
+  await page.click('#erase');
+  await runOut(page, 0);
+  await page.waitForSelector('#out-of-tries[open]');
+  await check('out of tries', 11);
+  await page.keyboard.press('Escape');
+  await solve(page, 0);
+  await check('solved');
+  await openBoard(page, 1);
+  await page.click(square(0));
+  await page.press('#open-list', 'Enter');
+  await check('list', 38);
 });
 
 // Notes every animation that starts. The function it returns waits, then hands
@@ -148,95 +215,59 @@ async function watchMoves(page) {
   return async (wait = 250) => { await page.waitForTimeout(wait); return page.evaluate(() => window.moved.splice(0)); };
 }
 
-for (const art of ART) {
-  visit(`31: text and buttons are big and clear enough on every screen in ${art.name}`, phone(320, 568), async (page) => {
-    const check = async (name) => {
-      const { found, count } = await readable(page);
-      assert.deepEqual(found, [], name);
-      assert.ok(count >= 6, name);
-    };
-    await pickArt(page, art);
-    await check('board');
-    for (const [button, close] of [['#how-to-play', '#help .close'], ['#open-menu', '#menu .close'], ['#clear', '#clear-board .no']]) {
-      await page.click(button);
-      await check(button);
-      await page.click(close);
-    }
-    await refuse(page, wrong(0)[0]);
-    await check('refused');
-    await solve(page, 0);
-    await check('solved');
-  });
+visit('32: reduced motion removes the bump and the coin and solved animations', PHONE, async (page) => {
+  await artShown(page);
+  const moved = await watchMoves(page);
+  await refuse(page, wrong(0)[0]);
+  assert.ok((await moved(100)).includes('piece'), 'the refused square bumps');
+  await coin(page, right(0)[0]);
+  assert.ok((await moved()).includes('piece'), 'the coin lands');
+  await page.click(square(right(0)[0]));
+  await solve(page, 0);
+  await page.waitForTimeout(100);
+  assert.ok((await moved()).length > 5, 'the board celebrates');
 
-  visit(`32: reduced motion removes the bump and the coin and solved animations in ${art.name}`, PHONE, async (page) => {
+  await page.click(MENU);
+  await press(page, 'motion', 'On');
+  await page.press('#menu .close', 'Enter');
+  await moved();
+  await openBoard(page, 1);
+  await refuse(page, wrong(1)[0]);
+  assert.deepEqual(await moved(500), []);
+  assert.deepEqual(await refused(page), [wrong(1)[0]], 'the sign still shows');
+  assert.equal(await page.$eval('#board [data-refused] .sign', (one) => getComputedStyle(one).opacity), '1');
+  await coin(page, right(1)[0]);
+  await page.click(square(right(1)[0]));
+  await solve(page, 1);
+  await openBoard(page, 2);
+  await runOut(page, 2);
+  await page.waitForSelector('#out-of-tries[open]');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await moved(), []);
+});
+
+const moments = {
+  'a coin landing plays': { play: (page) => coin(page, right(0)[0]), least: 1 },
+  'the solved moment plays': { play: (page) => solve(page, 0), least: 6 },
+};
+for (const [name, { play, least }] of Object.entries(moments)) {
+  visit(`${name} only once, even if the motion setting changes or the board is opened again`, PHONE, async (page) => {
+    await artShown(page);
     const moved = await watchMoves(page);
-    await pickArt(page, art);
-    await refuse(page, wrong(0)[0]);
-    assert.ok((await moved(100)).includes('piece'), 'the refused square bumps');
-    await coin(page, right(0)[0]);
-    assert.ok((await moved()).includes('piece'), 'the coin lands');
-    await page.click(square(right(0)[0]));
-    await solve(page, 0);
-    await page.waitForTimeout(100);
-    assert.ok((await moved()).length > 5, 'the board celebrates');
+    await play(page);
+    assert.ok((await moved(1500)).length >= least, 'it plays');
 
-    await page.click('#open-menu');
-    await press(page, 'motion', 'On');
-    await page.click('#menu .close');
-    await moved();
-    await openBoard(page, 1);
-    await refuse(page, wrong(1)[0]);
-    assert.deepEqual(await moved(500), []);
-    assert.deepEqual(await refused(page), [wrong(1)[0]], 'the sign still shows');
-    assert.equal(await page.$eval('#board [data-refused] .sign', (one) => getComputedStyle(one).opacity), '1');
-    await coin(page, right(1)[0]);
-    await page.click(square(right(1)[0]));
-    await solve(page, 1);
-    assert.deepEqual(await moved(), []);
+    for (const [reducedMotion, motion] of [['reduce', 'reduced'], ['no-preference', 'full']]) {
+      await page.emulateMedia({ reducedMotion });
+      await page.waitForSelector(`html[data-motion=${motion}]`);
+      assert.deepEqual(await moved(), [], `the device changes to ${motion} motion`);
+    }
+    await openBoard(page, 0);
+    assert.deepEqual(await moved(), [], 'opened again');
+    await page.click(MENU);
+    for (const words of ['On', 'Off']) {
+      await press(page, 'motion', words);
+      assert.deepEqual(await moved(), [], `reduced motion is turned ${words}`);
+    }
   });
-
-  const moments = {
-    'a coin landing plays': { play: (page) => coin(page, right(0)[0]), least: 1 },
-    'the solved moment plays': { play: (page) => solve(page, 0), least: 6 },
-  };
-  for (const [name, { play, least }] of Object.entries(moments)) {
-    visit(`${name} only once, even if the look or motion changes later, in ${art.name}`, PHONE, async (page) => {
-      const moved = await watchMoves(page);
-      await pickArt(page, art);
-      await play(page);
-      assert.ok((await moved(1500)).length >= least, 'it plays');
-
-      for (const [reducedMotion, motion] of [['reduce', 'reduced'], ['no-preference', 'full']]) {
-        await page.emulateMedia({ reducedMotion });
-        await page.waitForSelector(`html[data-motion=${motion}]`);
-        assert.deepEqual(await moved(), [], `the device changes to ${motion} motion`);
-      }
-      for (const other of [...ART.filter((one) => one !== art), art]) {
-        await pickArt(page, other);
-        assert.deepEqual(await moved(), [], `the look changes to ${other.name}`);
-      }
-      await page.click('#open-menu');
-      for (const words of ['On', 'Off']) {
-        await press(page, 'motion', words);
-        assert.deepEqual(await moved(), [], `reduced motion is turned ${words}`);
-      }
-    });
-  }
-}
-
-// --- The front page ---
-
-for (const [width, height] of SIZES) {
-  visit(`42: the front page says coming soon, fits ${width}x${height} and leads to the preview`, { viewport: { width, height } }, async (page) => {
-    assert.match(await page.textContent('body'), /coming soon/i);
-    assert.deepEqual((await readable(page)).found, []);
-    assert.deepEqual(await page.evaluate(() => {
-      const { scrollWidth, scrollHeight } = document.documentElement;
-      return [scrollWidth <= innerWidth, scrollHeight <= innerHeight];
-    }), [true, true]);
-    await page.click('a');
-    await page.waitForSelector('#board .square');
-    assert.match(page.url(), /\/penny-patch\/preview\/$/);
-    await artShown(page, ART[0].id);
-  }, { path: '../' });
 }
