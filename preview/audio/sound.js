@@ -1,4 +1,4 @@
-// Sample sound effects: mark, coin, clear, mistake and solved. No music.
+// Retro game sound effects: mark, coin, clear, mistake and solved. No music.
 // Every sound is worked out here in code; there are no audio files.
 //
 //   import { createSound } from '../audio/sound.js';
@@ -25,92 +25,99 @@ const GROUP = { mark: 'tap', coin: 'tap', clear: 'tap', mistake: 'mistake', solv
 
 const TURN = 2 * Math.PI;
 
-// A tone that dies away. `to` slides the pitch over `length` seconds.
-function tone(out, rate, { at = 0, from, to = from, length, level, attack = 0.002, decay }) {
+const envelope = (t, length, attack, decay) =>
+  Math.min(1, t / attack) * Math.exp(-t / decay) * Math.min(1, (length - t) / 0.012);
+
+// The buzzy square-edged note of an old game machine. `duty` 0.5 is hollow and
+// smaller values are thinner. Overtones above `top` are left out to keep it from
+// turning harsh. `flicker` is how many times a second the note pulses.
+function pulse(out, rate, { at = 0, pitch, length, level, attack = 0.003, decay, duty = 0.5, top = 7000, flicker = 0 }) {
   const start = Math.round(at * rate);
   const count = Math.min(Math.round(length * rate), out.length - start);
-  let phase = 0;
+  const overtones = [];
+  for (let n = 1; n * pitch < Math.min(top, rate * 0.45); n++) {
+    const share = Math.sin(Math.PI * n * duty) / n;
+    if (Math.abs(share) > 1e-6) overtones.push([n, share]);
+  }
   for (let i = 0; i < count; i++) {
     const t = i / rate;
-    phase += (TURN * (from + (to - from) * (i / count))) / rate;
-    const envelope = Math.min(1, t / attack) * Math.exp(-t / decay) * Math.min(1, (length - t) / 0.008);
-    out[start + i] += level * envelope * Math.sin(phase);
+    let wave = 0;
+    for (const [n, share] of overtones) wave += share * Math.cos(TURN * n * pitch * t);
+    const beat = flicker ? 0.6 + 0.4 * Math.cos(TURN * flicker * t) : 1;
+    out[start + i] += level * beat * envelope(t, length, attack, decay) * wave;
   }
 }
 
-// A soft rustle, like a finger on fabric: noise kept near one pitch.
-function rustle(out, rate, { from, to = from, length, level, attack, decay }) {
+// Grainy noise: a random value held for a moment. It is taken `from` times a
+// second at the start and `to` times a second at the end, so it grows duller.
+function crunch(out, rate, { from, to = from, length, level, attack = 0.002, decay }) {
   const count = Math.min(Math.round(length * rate), out.length);
+  const soften = 1 - Math.exp((-TURN * 5000) / rate);
   let seed = 12345;
-  let low = 0;
-  let band = 0;
+  let held = 0;
+  let due = 1;
+  let smooth = 0;
   for (let i = 0; i < count; i++) {
     const t = i / rate;
-    seed = (seed * 48271) % 2147483647; // the same noise every time
-    const noise = (seed / 2147483647) * 2 - 1;
-    const f = 2 * Math.sin((Math.PI * (from + (to - from) * (i / count))) / rate);
-    low += f * band;
-    band += f * (noise - low - 1.2 * band);
-    const envelope = Math.min(1, t / attack) * Math.exp(-t / decay) * Math.min(1, (length - t) / 0.008);
-    out[i] += level * envelope * band;
+    due += (from + (to - from) * (i / count)) / rate;
+    if (due >= 1) {
+      due -= 1;
+      seed = (seed * 48271) % 2147483647; // the same noise every time
+      held = (seed / 2147483647) * 2 - 1;
+    }
+    smooth += soften * (held - smooth);
+    out[i] += level * envelope(t, length, attack, decay) * smooth;
   }
-}
-
-// A small metal ring: a pitch with two out-of-tune overtones.
-function ring(out, rate, { at, pitch, length, level, decay }) {
-  [[1, 1, 1], [1.51, 0.55, 0.7], [2.36, 0.25, 0.4]].forEach(([times, share, lasts]) => {
-    tone(out, rate, { at, from: pitch * times, length, level: level * share, attack: 0.001, decay: decay * lasts });
-  });
 }
 
 // length in seconds; peak is the loudest point, out of 1.
 const SOUNDS = {
+  // A small dry tick.
   mark: {
-    length: 0.07,
+    length: 0.06,
+    peak: 0.2,
+    make(out, rate) {
+      pulse(out, rate, { pitch: 392, length: 0.06, level: 1, decay: 0.016, duty: 0.25, top: 4000 });
+      crunch(out, rate, { from: 9000, length: 0.015, level: 0.5, decay: 0.004 });
+    },
+  },
+  // One bright note that flickers like a spinning coin. The pitch never moves.
+  coin: {
+    length: 0.24,
     peak: 0.26,
     make(out, rate) {
-      rustle(out, rate, { from: 1500, to: 1100, length: 0.05, level: 0.5, attack: 0.002, decay: 0.012 });
-      tone(out, rate, { from: 520, to: 390, length: 0.07, level: 0.6, decay: 0.018 });
+      pulse(out, rate, { pitch: 1568, length: 0.24, level: 1, decay: 0.09, duty: 0.25, flicker: 24 });
+      pulse(out, rate, { pitch: 2 * 1568, length: 0.1, level: 0.3, decay: 0.03 });
     },
   },
-  coin: {
-    length: 0.26,
-    peak: 0.36,
-    make(out, rate) {
-      ring(out, rate, { at: 0, pitch: 1870, length: 0.2, level: 1, decay: 0.05 });
-      ring(out, rate, { at: 0.065, pitch: 2490, length: 0.195, level: 0.6, decay: 0.055 });
-    },
-  },
+  // A grainy brush-off with no tune.
   clear: {
-    length: 0.13,
-    peak: 0.24,
-    make(out, rate) {
-      rustle(out, rate, { from: 2400, to: 700, length: 0.13, level: 0.8, attack: 0.02, decay: 0.05 });
-      tone(out, rate, { from: 470, to: 300, length: 0.11, level: 0.25, attack: 0.01, decay: 0.04 });
-    },
-  },
-  // Two soft, round notes stepping down. Quieter than the coin and with no buzz.
-  mistake: {
-    length: 0.3,
+    length: 0.16,
     peak: 0.17,
     make(out, rate) {
-      [[0, 440], [0.11, 370]].forEach(([at, pitch]) => {
-        tone(out, rate, { at, from: pitch, length: 0.19, level: 1, attack: 0.015, decay: 0.07 });
-        tone(out, rate, { at, from: pitch * 2, length: 0.15, level: 0.18, attack: 0.015, decay: 0.04 });
+      crunch(out, rate, { from: 11000, to: 1800, length: 0.16, level: 1, attack: 0.012, decay: 0.07 });
+    },
+  },
+  // "Nuh-uh": the same low note twice. Quiet and rounded.
+  mistake: {
+    length: 0.2,
+    peak: 0.15,
+    make(out, rate) {
+      [[0, 0.075], [0.095, 0.105]].forEach(([at, length]) => {
+        pulse(out, rate, { at, pitch: 233.08, length, level: 1, attack: 0.01, decay: 0.08, top: 1400 });
       });
     },
   },
-  // Four chimes climbing, then the top one rings out.
+  // A high note, a drop, a step back up, then two notes held together.
   solved: {
-    length: 0.95,
-    peak: 0.36,
+    length: 0.86,
+    peak: 0.24,
     make(out, rate) {
-      [[0, 659.25], [0.095, 830.61], [0.19, 987.77], [0.285, 1318.51]].forEach(([at, pitch], i) => {
-        const last = i === 3;
-        const length = last ? 0.66 : 0.3;
-        tone(out, rate, { at, from: pitch, length, level: 1, attack: 0.004, decay: last ? 0.2 : 0.09 });
-        tone(out, rate, { at, from: pitch * 2.01, length, level: 0.3, attack: 0.004, decay: last ? 0.1 : 0.05 });
-      });
+      pulse(out, rate, { at: 0, pitch: 880, length: 0.17, level: 1, decay: 0.12, duty: 0.25 });
+      pulse(out, rate, { at: 0.18, pitch: 659.25, length: 0.085, level: 0.8, decay: 0.08, duty: 0.25 });
+      pulse(out, rate, { at: 0.27, pitch: 739.99, length: 0.13, level: 0.8, decay: 0.1, duty: 0.25 });
+      pulse(out, rate, { at: 0.42, pitch: 587.33, length: 0.44, level: 0.8, decay: 0.22 });
+      pulse(out, rate, { at: 0.42, pitch: 880, length: 0.44, level: 0.6, decay: 0.22, duty: 0.25, flicker: 12 });
     },
   },
 };
