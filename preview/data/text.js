@@ -12,7 +12,7 @@ export const TEXT = {
   boardSolved: (size) => `${size}×${size}, solved`,
 
   howToPlay: 'How to Play',
-  howToPlayShort: '?', // on narrow phones
+  howToPlayShort: 'Help', // on narrow phones
   menu: 'Menu',
   clear: 'Clear',
   nextBoard: 'Next Board',

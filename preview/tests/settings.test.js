@@ -100,9 +100,9 @@ visit('24: More goes down a panel that does not fit, and hands the focus on at t
   assert.equal(await page.$eval('#help .scroll', (one) => one.scrollTop), 0, 'it opens at the top again');
 });
 
-visit('How to Play keeps its name for screen readers when it shrinks to a question mark', phone(320, 568), async (page) => {
+visit('How to Play keeps its name for screen readers when it shrinks to Help', phone(320, 568), async (page) => {
   const button = page.getByRole('button', { name: 'How to Play', exact: true });
-  assert.equal((await button.innerText()).trim(), '?');
+  assert.equal((await button.innerText()).trim(), 'Help');
 });
 
 visit('the game starts even if the art never arrives', PHONE, async (page) => {
