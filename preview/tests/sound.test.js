@@ -92,7 +92,7 @@ visit('35: quick taps do not pile up or click, and mute and volume change every 
 
 // Notes each sound the game starts, by its length, and the level it goes out at.
 const spy = () => {
-  const names = { 70: 'mark', 260: 'coin', 130: 'clear', 300: 'mistake', 950: 'solved' };
+  const names = { 60: 'mark', 240: 'coin', 160: 'clear', 200: 'mistake', 860: 'solved' };
   window.audio = { made: 0, started: [], master: null };
   const Real = window.AudioContext;
   window.AudioContext = class extends Real { constructor() { super(); window.audio.made++; window.audio.context = this; } };

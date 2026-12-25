@@ -175,28 +175,30 @@ beforeEach(() => {
     setItem: (key, value) => kept.set(key, value),
   };
 });
-const fresh = { current: BOARDS[0].id, squares: {}, solved: [], seenHelp: false, art: 'quilt', muted: false, volume: 1, reducedMotion: null };
+const fresh = { current: BOARDS[0].id, squares: {}, solved: [], seenHelp: false, art: 'pixel', muted: false, volume: 1, reducedMotion: null };
 
 test('36: what is stored comes back', () => {
   const squares = Array(25).fill('empty').with(BOARDS[0].coins[1], 'coin').with(wrongSquares(BOARDS[0])[0], 'mark');
-  const save = { current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, solved: [BOARDS[1].id], seenHelp: true, art: 'twill', muted: true, volume: 0.5, reducedMotion: false };
+  const save = { current: BOARDS[2].id, squares: { [BOARDS[0].id]: squares }, solved: [BOARDS[1].id], seenHelp: true, art: 'toy', muted: true, volume: 0.5, reducedMotion: false };
   store(save);
   assert.deepEqual(loadSave(BOARDS), save);
 });
 
-test('36: in a save from the first preview, wrong coins become marks and everything else stays', () => {
+test('36: in a save from the first preview, wrong coins become marks, an old look becomes Pixel and everything else stays', () => {
   const [board, , last] = BOARDS;
   const [first, second, third] = wrongSquares(board);
   const old = {
     current: last.id,
     squares: { [board.id]: Array(25).fill('empty').with(first, 'coin').with(second, 'coin').with(third, 'mark').with(board.coins[0], 'coin').with(board.coins[1], 'mark') },
-    solved: [BOARDS[1].id], seenHelp: true, art: 'quilt', muted: true, volume: 0.25, reducedMotion: true,
+    solved: [BOARDS[1].id], seenHelp: true, muted: true, volume: 0.25, reducedMotion: true,
   };
-  localStorage.setItem(KEY, JSON.stringify(old));
-  const save = loadSave(BOARDS);
-  assert.deepEqual(save, { ...old, squares: { [board.id]: old.squares[board.id].with(first, 'mark').with(second, 'mark') } });
-  store(save);
-  assert.deepEqual(loadSave(BOARDS), save, 'converting it again changes nothing');
+  for (const art of ['quilt', 'felt', 'twill']) {
+    localStorage.setItem(KEY, JSON.stringify({ ...old, art }));
+    const save = loadSave(BOARDS);
+    assert.deepEqual(save, { ...old, art: 'pixel', squares: { [board.id]: old.squares[board.id].with(first, 'mark').with(second, 'mark') } });
+    store(save);
+    assert.deepEqual(loadSave(BOARDS), save, 'converting it again changes nothing');
+  }
 });
 
 test('36: an old board left with every right coin counts as solved, once', () => {

@@ -7,20 +7,20 @@ import {
   COMPUTER, PHONE, artShown, coin, isSolved, openMenu, phone, pickArt, press, pressed, right, saved, solve, square, startWith, states, visit, wrong,
 } from './visit.js';
 
-const cloth = (page) => page.$eval('#board .square', (one) => getComputedStyle(one).backgroundColor);
+const ground = (page) => page.$eval('#board .square', (one) => getComputedStyle(one).backgroundColor);
 const motion = (page) => page.getAttribute('html', 'data-motion');
 
-visit('42: there are three art samples, starting with Quilt, and each looks different', PHONE, async (page) => {
-  assert.deepEqual(ART.map(({ id }) => id), ['quilt', 'felt', 'twill']);
-  await artShown(page, 'quilt');
-  assert.equal(await pressed(page, 'look'), 'Quilt');
+visit('42: the menu has exactly two looks, Pixel first, and each looks different', PHONE, async (page) => {
+  await artShown(page, 'pixel');
+  assert.deepEqual(await page.$$eval('[data-setting=look] .button', (all) => all.map((one) => one.textContent)), ['Pixel', 'Toy World']);
+  assert.equal(await pressed(page, 'look'), 'Pixel');
   const seen = new Set();
   for (const art of ART) {
     await pickArt(page, art);
     assert.equal(await pressed(page, 'look'), art.name);
-    seen.add(await cloth(page));
+    seen.add(await ground(page));
   }
-  assert.equal(seen.size, 3);
+  assert.equal(seen.size, 2);
 });
 
 visit('switching art keeps the board as it is, even part way through', PHONE, async (page) => {
@@ -39,15 +39,15 @@ visit('switching art keeps the board as it is, even part way through', PHONE, as
 
 visit('36: every setting survives closing and reopening', PHONE, async (page, open) => {
   await openMenu(page);
-  const choices ={ look: 'Twill', sound: 'Off', volume: '2', motion: 'On' };
+  const choices = { look: 'Toy World', sound: 'Off', volume: '2', motion: 'On' };
   for (const [setting, words] of Object.entries(choices)) await press(page, setting, words);
   await page.close();
   const again = await open();
-  await artShown(again, 'twill');
+  await artShown(again, 'toy');
   assert.equal(await motion(again), 'reduced');
   for (const [setting, words] of Object.entries(choices)) assert.equal(await pressed(again, setting), words, setting);
   const { art, muted, volume, reducedMotion } = await saved(again);
-  assert.deepEqual({ art, muted, volume, reducedMotion }, { art: 'twill', muted: true, volume: 0.5, reducedMotion: true });
+  assert.deepEqual({ art, muted, volume, reducedMotion }, { art: 'toy', muted: true, volume: 0.5, reducedMotion: true });
 });
 
 visit('32: reduced motion follows the device until the player chooses', { ...PHONE, reducedMotion: 'reduce' }, async (page, open) => {
@@ -69,9 +69,9 @@ visit('30: the menu works by keyboard alone', COMPUTER, async (page) => {
   await page.focus('#open-menu');
   await page.keyboard.press('Enter');
   assert.equal(await page.isVisible('#menu'), true);
-  for (let i = 0; i < 20 && await page.evaluate(() => document.activeElement.textContent) !== 'Felt'; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 20 && await page.evaluate(() => document.activeElement.textContent) !== 'Toy World'; i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
-  await artShown(page, 'felt');
+  await artShown(page, 'toy');
   assert.ok(await page.evaluate(() => document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'));
   await page.keyboard.press('Escape');
   assert.equal(await page.isVisible('#menu'), false);
@@ -111,5 +111,5 @@ visit('the game starts even if the art never arrives', PHONE, async (page) => {
 }, { setUp: (context) => context.route('**/art/*/style.css', () => { /* never answered */ }) });
 
 visit('a save with an unknown sample falls back to the first', PHONE, async (page) => {
-  await artShown(page, 'quilt');
+  await artShown(page, 'pixel');
 }, { setUp: startWith('{"art":"gone"}') });

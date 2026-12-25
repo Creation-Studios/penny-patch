@@ -32,12 +32,12 @@ export const TEXT = {
   toTry: {
     title: 'For Sam to try',
     list: [
-      'On the 8×8 board, do you ever hit the wrong square?',
-      'Does mark, then coin, then clear feel right?',
-      'Does the page ever scroll or zoom while you play?',
-      'Can you tell all the colors apart?',
+      'Which look do you like more, Pixel or Toy World? Switch in Menu.',
+      'Try a coin on a wrong square. Is it clear that the game said no?',
+      "Should a wrong try cost anything? For now it's free.",
+      'Do the taps feel right? Do you ever hit the wrong square, or does the page scroll or zoom while you play?',
+      'Can you tell all the colors apart, and see the coins on every one?',
       'With silent mode off, do you hear the sounds, and do you like them?',
-      'Close the page and reopen it. Is your board still there?',
     ],
   },
 

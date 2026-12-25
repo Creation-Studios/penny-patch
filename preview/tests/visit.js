@@ -114,7 +114,7 @@ export async function openMenu(page) {
   await page.waitForTimeout(450);
 }
 
-// Picks an art sample in the menu, and waits for its cloth and lettering.
+// Picks an art sample in the menu, and waits for its style and lettering.
 export async function pickArt(page, { id, name }) {
   await openMenu(page);
   await press(page, 'look', name);

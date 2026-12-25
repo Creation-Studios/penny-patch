@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ART } from '../data/art.js';
 import { BOARDS } from '../data/boards.js';
 import {
-  ANSWERS, COMPUTER, KEY, PHONE, clear, coin, isChromium, isSolved, listenIn, middle, openBoard, phone, pickArt, refuse, refused, right, saved,
+  ANSWERS, COMPUTER, KEY, PHONE, artShown, clear, coin, isChromium, isSolved, listenIn, middle, openBoard, phone, pickArt, pressed, refuse, refused, right, saved,
   signals, solve, square, startWith, states, visit, wrong,
 } from './visit.js';
 
@@ -634,7 +634,7 @@ visit('36: every board, the solved list and the open board survive closing and r
 // A board from the first preview, with a coin on each wrong square in `bad`.
 const oldBoard = (number, coins, bad) => Array(BOARDS[number].patches.length ** 2).fill('empty')
   .map((state, index) => (coins.includes(index) || bad.includes(index) ? 'coin' : state));
-const OLD = JSON.stringify({
+const OLD = {
   current: BOARDS[0].id,
   squares: {
     [BOARDS[0].id]: oldBoard(0, right(0), wrong(0).slice(0, 2)),
@@ -642,13 +642,14 @@ const OLD = JSON.stringify({
   },
   solved: [BOARDS[2].id],
   seenHelp: true,
-  art: 'twill',
   muted: true,
   volume: 0.5,
   reducedMotion: null,
-});
-visit('36: a save from the first preview opens with its wrong coins as marks, silently', PHONE, async (page) => {
+};
+for (const art of ['quilt', 'felt', 'twill']) visit(`36: a first-preview save with the ${art} look opens as Pixel with its wrong coins as marks, silently`, PHONE, async (page) => {
   await listenIn(page);
+  await artShown(page, 'pixel');
+  assert.equal(await pressed(page, 'look'), 'Pixel');
   const first = await states(page);
   assert.equal(await isSolved(page), true, 'every right coin was there');
   assert.deepEqual(wrong(0).slice(0, 3).map((index) => first[index]), ['mark', 'mark', 'empty']);
@@ -665,7 +666,7 @@ visit('36: a save from the first preview opens with its wrong coins as marks, si
   assert.deepEqual(await signals(page), []);
   for (const index of right(1).slice(2)) await coin(page, index);
   assert.equal(await isSolved(page), true, 'and it can be finished');
-}, { firstVisit: true, setUp: startWith(OLD) });
+}, { firstVisit: true, setUp: startWith(JSON.stringify({ ...OLD, art })) });
 
 visit('37: only the preview\'s own save key is ever written', PHONE, async (page) => {
   await page.evaluate(() => { localStorage.setItem('brick-breaker', 'theirs'); localStorage.setItem('penny-patch', 'full game'); });
