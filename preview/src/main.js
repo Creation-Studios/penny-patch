@@ -1,6 +1,7 @@
 // Puts the game on the page.
 import { BOARDS } from '../data/boards.js';
 import { TEXT } from '../data/text.js';
+import { ignoreDoubleTaps } from './double-tap.js';
 import { listen } from './input.js';
 import { artLoaded } from './look.js';
 import { startPanel } from './panel.js';
@@ -166,6 +167,7 @@ fillWords();
 drawRules();
 drawBoardButtons();
 listen(board, tap);
+ignoreDoubleTaps(document);
 
 $('#how-to-play').addEventListener('click', openHelp);
 $('#open-menu').addEventListener('click', menu.open);

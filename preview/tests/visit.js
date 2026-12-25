@@ -97,9 +97,16 @@ export const signals = (page) => page.evaluate(() => window.heard.splice(0));
 export const press = (page, setting, words) => page.locator(`[data-setting=${setting}] .button`, { hasText: words }).click();
 export const pressed = (page, setting) => page.textContent(`[data-setting=${setting}] [aria-pressed=true]`);
 
+// Opens the menu and takes a moment, as a person does. On an upright phone Twill
+// is right under the Menu button, so a press at once would be a double tap.
+export async function openMenu(page) {
+  await page.click('#open-menu');
+  await page.waitForTimeout(450);
+}
+
 // Picks an art sample in the menu, and waits for its cloth and lettering.
 export async function pickArt(page, { id, name }) {
-  await page.click('#open-menu');
+  await openMenu(page);
   await press(page, 'look', name);
   await artShown(page, id);
   await page.click('#menu .close');

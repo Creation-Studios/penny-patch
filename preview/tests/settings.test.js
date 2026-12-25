@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ART } from '../data/art.js';
 import { TEXT } from '../data/text.js';
 import {
-  COMPUTER, PHONE, artShown, coin, isSolved, phone, pickArt, press, pressed, saved, solve, square, startWith, states, visit,
+  COMPUTER, PHONE, artShown, coin, isSolved, openMenu, phone, pickArt, press, pressed, saved, solve, square, startWith, states, visit,
 } from './visit.js';
 
 const cloth = (page) => page.$eval('#board .square', (one) => getComputedStyle(one).backgroundColor);
@@ -39,8 +39,8 @@ visit('switching art keeps the board as it is, even part way through', PHONE, as
 });
 
 visit('36: every setting survives closing and reopening', PHONE, async (page, open) => {
-  await page.click('#open-menu');
-  const choices = { look: 'Twill', sound: 'Off', volume: '2', motion: 'On' };
+  await openMenu(page);
+  const choices ={ look: 'Twill', sound: 'Off', volume: '2', motion: 'On' };
   for (const [setting, words] of Object.entries(choices)) await press(page, setting, words);
   await page.close();
   const again = await open();

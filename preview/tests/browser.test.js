@@ -2,17 +2,20 @@
 // The numbers in the test names are the check numbers in the ticket's plan.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ART } from '../data/art.js';
 import { BOARDS } from '../data/boards.js';
 import {
-  ANSWERS, COMPUTER, KEY, PHONE, coin, isChromium, isSolved, listenIn, middle, mistakes, openBoard, saved, signals, solve, square, states, visit,
+  ANSWERS, COMPUTER, KEY, PHONE, coin, isChromium, isSolved, listenIn, middle, mistakes, openBoard, phone, pickArt, saved, signals, solve, square,
+  states, visit,
 } from './visit.js';
 
 // Sends real touches through the browser. points: [{ x, y }], [] to lift.
+// `radius` is how wide the fingertip is.
 async function touchscreen(page) {
   const session = await page.context().newCDPSession(page);
   return (type, points) => session.send('Input.dispatchTouchEvent', {
     type,
-    touchPoints: points.map(({ x, y }, id) => ({ id, x, y })),
+    touchPoints: points.map(({ x, y, radius = 1 }, id) => ({ id, x, y, radiusX: radius, radiusY: radius })),
   });
 }
 const chromiumOnly = isChromium ? visit : (name) => test(name, { skip: 'needs Chromium touch control' }, () => {});
@@ -156,6 +159,143 @@ chromiumOnly('16: ten quick taps on one square count as ten', PHONE, async (page
   const round = ['mark', 'coin', 'clear'];
   assert.deepEqual(await signals(page), [...round, ...round, ...round, 'mark']);
   assert.equal((await states(page))[7], 'mark');
+});
+
+// Taps on both sides of every line of the 8x8, where four squares meet, in
+// every look. Each has to change the square it is in and no other.
+async function tapBesideLines(page, tap) {
+  const next = { empty: 'mark', mark: 'coin', coin: 'empty' };
+  await openBoard(page, 2);
+  for (const art of ART) {
+    await pickArt(page, art);
+    const { x, y, width } = await page.locator('#board').boundingBox();
+    const cell = width / 8;
+    const expected = await states(page);
+    for (let line = 1; line < 8; line++) {
+      for (const [right, down] of [[-0.9, -0.9], [-0.3, -0.3], [-0.6, 0.6], [0.6, -0.6], [0.3, 0.3]]) {
+        const column = right < 0 ? line - 1 : line;
+        const row = down < 0 ? line - 1 : line;
+        const index = row * 8 + column;
+        expected[index] = next[expected[index]];
+        await tap({ x: x + line * cell + right, y: y + line * cell + down });
+        assert.deepEqual(await states(page), expected, `${art.name}: ${right}, ${down} from line ${line}`);
+      }
+    }
+  }
+}
+for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 664], [393, 720], [412, 780], [430, 800], [844, 340]]) {
+  chromiumOnly(`14: a touch beside a line counts for the square it is in at ${width}x${height}`, phone(width, height), async (page) => {
+    const touch = await touchscreen(page);
+    await tapBesideLines(page, async (point) => {
+      await touch('touchStart', [{ ...point, radius: 12 }]);
+      await touch('touchEnd', []);
+    });
+  });
+}
+for (const [width, height] of [[1001, 777], [1003, 700]]) {
+  visit(`14: a click beside a line counts for the square it is in at ${width}x${height}`, { viewport: { width, height } }, async (page) => {
+    await tapBesideLines(page, ({ x, y }) => page.mouse.click(x, y));
+  });
+}
+
+chromiumOnly('15: a touch that starts beside a line and slides over it does nothing', PHONE, async (page) => {
+  const touch = await touchscreen(page);
+  const { x, y, width } = await middle(page, 7);
+  const line = x + width / 2;
+  for (const [from, to] of [[line - 0.5, line + 0.5], [line + 0.5, line - 0.5]]) {
+    await touch('touchStart', [{ x: from, y, radius: 12 }]);
+    await touch('touchMove', [{ x: x + (from < line ? 30 : 10), y, radius: 12 }]);
+    await touch('touchMove', [{ x: to, y, radius: 12 }]);
+    await touch('touchEnd', []);
+    assert.deepEqual(await states(page), Array(25).fill('empty'));
+  }
+});
+
+// --- Double taps on buttons ---
+
+const centre = async (page, selector) => {
+  const { x, y, width, height } = await page.locator(selector).boundingBox();
+  return { x: x + width / 2, y: y + height / 2 };
+};
+const inBoard = async (page, { x, y }) => {
+  const box = await page.locator('#board').boundingBox();
+  return x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+};
+const tapAt = (page, { x, y }) => (page.viewportSize().width < 1000 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+async function doubleTap(page, selector, gap) {
+  const point = await centre(page, selector);
+  await tapAt(page, point);
+  if (gap) await page.waitForTimeout(gap);
+  await tapAt(page, point);
+  await page.waitForTimeout(50);
+}
+const openPanels = (page) => page.$$eval('dialog[open]', (all) => all.map(({ id }) => id));
+const SCREENS = { '390x664': PHONE, '320x568': phone(320, 568), '844x340': phone(844, 340), '1920x1080': COMPUTER };
+
+for (const [size, screen] of Object.entries(SCREENS)) {
+  visit(`18: double-tapping Yes only clears the board at ${size}`, screen, async (page) => {
+    await openBoard(page, 2);
+    for (const art of ART) {
+      await pickArt(page, art);
+      for (const gap of [0, 100, 250]) {
+        await page.click(square(0));
+        await page.click('#clear');
+        await doubleTap(page, '#clear-board .yes', gap);
+        assert.deepEqual(await states(page), Array(64).fill('empty'), `${art.name}, ${gap} ms apart`);
+        assert.deepEqual(await openPanels(page), []);
+      }
+    }
+  });
+
+  visit(`double-tapping Next Board only opens the next board at ${size}`, screen, async (page) => {
+    for (const art of ART) {
+      await pickArt(page, art);
+      await openBoard(page, 0);
+      if (!await isSolved(page)) await solve(page, 0);
+      await doubleTap(page, '#next-board', 100);
+      assert.deepEqual(await openPanels(page), [], art.name);
+      assert.deepEqual(await states(page), Array(36).fill('empty'), art.name);
+    }
+  });
+
+  visit(`double-tapping a button that opens or closes a panel does only that at ${size}`, screen, async (page) => {
+    await openBoard(page, 2);
+    for (const art of ART) {
+      await pickArt(page, art);
+      const before = [await states(page), await saved(page)];
+      for (const [open, close] of [['#how-to-play', '#help .close'], ['#open-menu', '#menu .close'], ['#clear', '#clear-board .no']]) {
+        await doubleTap(page, open, 100);
+        assert.deepEqual(await openPanels(page), [close.slice(1).split(' ')[0]], `${art.name}: ${open}`);
+        await page.waitForTimeout(400);
+        await doubleTap(page, close, 100);
+        assert.deepEqual(await openPanels(page), [], `${art.name}: ${close}`);
+        await page.waitForTimeout(400);
+      }
+      assert.deepEqual([await states(page), await saved(page)], before, art.name);
+    }
+  });
+}
+
+visit('a quick first tap on the board counts right after a button, unless it is in the same place', PHONE, async (page) => {
+  await openBoard(page, 2);
+  await page.click('#clear');
+  const yes = await centre(page, '#clear-board .yes');
+  assert.ok(await inBoard(page, yes), 'the board is under the button');
+  const { x, y } = await middle(page, 0);
+  await page.touchscreen.tap(yes.x, yes.y);
+  for (const state of ['mark', 'coin', 'empty', 'mark']) {
+    await page.touchscreen.tap(x, y);
+    assert.equal((await states(page))[0], state);
+  }
+  await page.waitForTimeout(450);
+  await page.touchscreen.tap(yes.x, yes.y);
+  assert.equal((await states(page)).filter((state) => state === 'mark').length, 2, 'the same place counts again after a moment');
+
+  await openBoard(page, 0);
+  await solve(page, 0);
+  await page.tap('#next-board');
+  await page.tap(square(30)); // the bottom row, nearest the button
+  assert.equal((await states(page))[30], 'mark');
 });
 
 chromiumOnly('29: double taps, drags and pinches on the board never scroll or zoom', PHONE, async (page) => {

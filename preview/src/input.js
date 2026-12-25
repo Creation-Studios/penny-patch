@@ -10,9 +10,11 @@ export function listen(board, onTap) {
     return clientX >= left && clientX < right && clientY >= top && clientY < bottom;
   };
 
-  // A tap counts when the finger lifts without ever leaving its square.
+  // A tap counts when the finger lifts without ever leaving its square. The
+  // square is found by position, because near a line the browser can name the
+  // neighbor as the target.
   board.addEventListener('pointerdown', (event) => {
-    const square = squareAt(event);
+    const square = squares().find((one) => isOver(one, event));
     if (!square || event.button !== 0) return;
     square.setPointerCapture(event.pointerId);
     pressed.set(event.pointerId, square);
