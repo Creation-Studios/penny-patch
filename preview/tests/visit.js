@@ -67,11 +67,21 @@ export function visit(name, options, run, { firstVisit = false, setUp, path = ''
 
 export const square = (index) => `#board .square >> nth=${index}`;
 export const states = (page) => page.$$eval('#board .square', (all) => all.map((one) => one.dataset.state));
-export const mistakes = (page) => page.$$eval('#board .square', (all) => all.flatMap((one, index) => ('mistake' in one.dataset ? [index] : [])));
 export const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
 export const openBoard = (page, number) => page.click(`#boards button >> nth=${number}`);
 export const isSolved = (page) => page.$eval('#board', (board) => 'solved' in board.dataset);
 export const coin = async (page, index) => { await page.click(square(index)); await page.click(square(index)); };
+export const right = (number) => ANSWERS[number]; // a board's coin spots
+export const wrong = (number) => [...Array(BOARDS[number].patches.length ** 2).keys()].filter((index) => !ANSWERS[number].includes(index));
+// The squares showing a refusal: none, or the one just tried.
+export const refused = (page) => page.$$eval('#board .square', (all) => all.flatMap((one, index) => ('refused' in one.dataset ? [index] : [])));
+export const refuse = async (page, index) => { await coin(page, index); assert.deepEqual(await refused(page), [index]); };
+// Clears the board, then waits until a tap where the button was counts again.
+export async function clear(page) {
+  await page.click('#clear');
+  await page.click('#clear-board .yes');
+  await page.waitForTimeout(450);
+}
 export const solve = async (page, number) => { for (const index of ANSWERS[number]) await coin(page, index); };
 
 export async function middle(page, index) {
@@ -97,8 +107,8 @@ export const signals = (page) => page.evaluate(() => window.heard.splice(0));
 export const press = (page, setting, words) => page.locator(`[data-setting=${setting}] .button`, { hasText: words }).click();
 export const pressed = (page, setting) => page.textContent(`[data-setting=${setting}] [aria-pressed=true]`);
 
-// Opens the menu and takes a moment, as a person does. On an upright phone Twill
-// is right under the Menu button, so a press at once would be a double tap.
+// Opens the menu and takes a moment, as a person does. On an upright phone a look
+// can be right under the Menu button, so a press at once would be a double tap.
 export async function openMenu(page) {
   await page.click('#open-menu');
   await page.waitForTimeout(450);

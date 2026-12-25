@@ -3,7 +3,9 @@
 //   .board    --size (squares per side), data-solved, data-just-solved
 //   .square   data-patch="a" to "h", data-edges (sides where the patch ends),
 //             data-state="empty|mark|coin", data-mistake, data-just-placed
+//             data-refused (for one second, on a wrong square that was tried)
 //   .piece    inside each square, for drawing the mark or the coin
+//   .sign     on top of the piece, for drawing the refusal sign
 export function drawBoard(board, patches, tag) {
   const size = patches.length;
   board.classList.add('board');
@@ -19,7 +21,9 @@ export function drawBoard(board, patches, tag) {
     square.dataset.edges = Object.keys(sides).filter((side) => sides[side] !== patch).join(' ');
     const piece = document.createElement('span');
     piece.className = 'piece';
-    square.append(piece);
+    const sign = document.createElement('span');
+    sign.className = 'sign';
+    square.append(piece, sign);
     return square;
   }));
   board.replaceChildren(...squares);

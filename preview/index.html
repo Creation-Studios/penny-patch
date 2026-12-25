@@ -18,16 +18,19 @@
     <div id="boards" role="group"></div>
     <div id="board" role="group"></div>
     <footer>
-      <p id="message" role="status"></p>
+      <p id="message"></p>
       <button type="button" class="button" id="next-board" hidden></button>
       <button type="button" class="button" id="clear"></button>
     </footer>
   </main>
+  <!-- Read out by screen readers, never seen. -->
+  <p id="status" role="status"></p>
 
   <dialog id="help" class="panel" aria-labelledby="help-title">
     <h2 id="help-title"></h2>
     <div class="scroll" tabindex="0">
       <p class="intro"></p>
+      <p class="refusals"></p>
       <p class="pictures"></p>
       <ul class="rules"></ul>
       <p class="keys"></p>

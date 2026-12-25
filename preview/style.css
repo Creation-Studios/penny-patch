@@ -40,6 +40,7 @@ h1, h2, p { margin: 0; }
 h1 { flex: 1 0 auto; font-size: 22px; white-space: nowrap; }
 h2 { font-size: 22px; }
 #message { flex: 1; }
+#status { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .long { display: none; }
 @media (min-width: 390px) {
   .long { display: inline; }
@@ -80,6 +81,7 @@ h2 { font-size: 22px; }
 }
 button.square { cursor: pointer; }
 .piece { pointer-events: none; }
+.sign { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 
 dialog {
   width: min(560px, 100vw - 2 * var(--edge));
@@ -112,6 +114,7 @@ dialog {
   }
   header, footer { flex-wrap: wrap; }
   h1, #message { flex-basis: 100%; }
+  #message { min-height: 2.5em; } /* always two lines, so nothing moves when the words change */
   /* Wide and tight, so How to Play fits most phones without scrolling. */
   .panel { width: min(830px, 100vw - 2 * var(--edge)); }
   .panel[open], .scroll { gap: 6px; }
@@ -179,3 +182,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   line-height: 1;
 }
 [data-solved] .square { cursor: default; }
+
+/* A refused coin: a no-entry sign in the corner, clear of the mark, and a bump.
+   The game takes data-refused off after one second. */
+[data-refused] .sign { background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='72' cy='28' r='20' fill='%23b00020' stroke='%23fff' stroke-width='4'/%3E%3Cpath d='M61 28H83' stroke='%23fff' stroke-width='8'/%3E%3C/svg%3E"); }
+[data-motion="full"] [data-refused] .piece { animation: bump 0.2s; }
+[data-motion="full"] [data-refused] .sign { animation: fade 0.2s 0.8s forwards; }
+@keyframes bump { 25% { transform: translateX(calc(var(--cell) * -0.08)); } 75% { transform: translateX(calc(var(--cell) * 0.08)); } }
+@keyframes fade { to { opacity: 0; } }

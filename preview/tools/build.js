@@ -11,16 +11,24 @@ export const RECIPE = [
 ];
 
 export function buildBoards(recipe = RECIPE) {
-  return recipe.map(({ size, seed }) => ({ id: `${size}-${seed}`, patches: makeBoard(size, seed).patches }));
+  return recipe.map(({ size, seed }) => {
+    const { patches, coins } = makeBoard(size, seed);
+    return { id: `${size}-${seed}`, patches, coins };
+  });
+}
+
+// The whole of data/boards.js.
+export function boardsFile(boards = buildBoards()) {
+  const entries = boards.map(({ id, patches, coins }) => (
+    `  {\n    id: '${id}',\n    patches: [\n${patches.map((line) => `      '${line}',\n`).join('')}    ],\n    coins: [${coins.join(', ')}],\n  },\n`
+  ));
+  return `// Made by tools/build.js. Don't edit it by hand. Saved games use the ids.
+//   patches  one letter per square: the patch it belongs to
+//   coins    the squares that hold a coin, counted row by row from 0 at the top left
+export const BOARDS = [\n${entries.join('')}];\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const boards = buildBoards().map(({ id, patches }) => (
-    `  {\n    id: '${id}',\n    patches: [\n${patches.map((line) => `      '${line}',\n`).join('')}    ],\n  },\n`
-  ));
-  const text = `// Made by tools/build.js. One letter per square: the patch it belongs to.
-// Saved games use the ids. The answers are not kept here.
-export const BOARDS = [\n${boards.join('')}];\n`;
-  await writeFile(new URL('../data/boards.js', import.meta.url), text);
-  console.log(`Wrote ${boards.length} boards`);
+  await writeFile(new URL('../data/boards.js', import.meta.url), boardsFile());
+  console.log(`Wrote ${RECIPE.length} boards`);
 }

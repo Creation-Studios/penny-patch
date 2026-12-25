@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ART } from '../data/art.js';
 import { TEXT } from '../data/text.js';
 import {
-  COMPUTER, PHONE, artShown, coin, isSolved, openMenu, phone, pickArt, press, pressed, saved, solve, square, startWith, states, visit,
+  COMPUTER, PHONE, artShown, coin, isSolved, openMenu, phone, pickArt, press, pressed, right, saved, solve, square, startWith, states, visit, wrong,
 } from './visit.js';
 
 const cloth = (page) => page.$eval('#board .square', (one) => getComputedStyle(one).backgroundColor);
@@ -24,16 +24,15 @@ visit('42: there are three art samples, starting with Quilt, and each looks diff
 });
 
 visit('switching art keeps the board as it is, even part way through', PHONE, async (page) => {
-  await page.click(square(3));
-  await coin(page, 7);
+  const [spot] = right(0);
+  await page.click(square(wrong(0)[0]));
+  await coin(page, spot);
   const before = await states(page);
   for (const art of [...ART].reverse()) {
     await pickArt(page, art);
     assert.deepEqual(await states(page), before);
   }
-  await page.click(square(3));
-  await page.click(square(3)); // mark, coin, empty
-  await page.click(square(7));
+  await page.click(square(spot)); // so that solving starts from an empty square
   await solve(page, 0);
   assert.equal(await isSolved(page), true);
 });

@@ -5,7 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { NAMES, renderSound } from '../audio/sound.js';
-import { PHONE, coin, openBoard, press, solve, square, startWith, states, visit } from './visit.js';
+import {
+  PHONE, clear, coin, openBoard, press, refuse, right, solve, square, startWith, states, visit, wrong,
+} from './visit.js';
 
 test('34: five effects, each short, different, unclipped and free of clicks', () => {
   assert.deepEqual(NAMES, ['mark', 'coin', 'clear', 'mistake', 'solved']);
@@ -67,6 +69,12 @@ visit('35: quick taps do not pile up or click, and mute and volume change every 
     const { peak, jump } = await mix(page, taps, 4);
     assert.ok(peak < 0.99 && jump <= smooth, `30 taps ${gap}s apart: peak ${peak}, step ${jump}`);
   }
+  // The same wrong square tried again and again, and one right after its mark.
+  for (const gap of [0.02, 0.05, 0.1, 0.15]) {
+    const tries = Array.from({ length: 20 }, (_, i) => [i * gap, 'play', i ? 'mistake' : 'mark']);
+    const { peak, jump } = await mix(page, tries, 4);
+    assert.ok(peak < 0.99 && jump <= smooth, `20 refusals ${gap}s apart: peak ${peak}, step ${jump}`);
+  }
   const worst = await mix(page, [[0, 'play', 'solved'], [0.3, 'play', 'mistake'], [0.3, 'play', 'coin']]);
   assert.ok(worst.peak < 0.99);
 
@@ -121,14 +129,18 @@ visit('35: nothing plays, and no audio is set up, before the first tap', PHONE, 
 
 visit('34: each action plays its own effect in the game', PHONE, async (page) => {
   for (const name of ['mark', 'coin', 'clear']) {
-    await page.tap(square(0));
+    await page.tap(square(right(0)[0]));
     await heard(page, name);
   }
-  await coin(page, 0);
-  await coin(page, 4); // in the same row
-  await heard(page, 'mark', 'coin', 'mark', 'coin', 'mistake');
-  await page.click('#clear');
-  await page.click('#clear-board .yes');
+  const [no] = wrong(0);
+  await refuse(page, no);
+  await heard(page, 'mark', 'mistake');
+  await page.click(square(no));
+  await page.click(square(no));
+  await heard(page, 'mistake', 'mistake');
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await started(page), [], 'once per refusal, and never late');
+  await clear(page);
   await heard(page, 'clear');
   await solve(page, 0);
   await page.waitForFunction(() => window.audio.started.includes('solved'));
@@ -151,9 +163,9 @@ visit('35: the Sound and Volume controls work, and play a coin at the new level'
   await levelIs(page, 0);
   await press(page, 'volume', '2');
   await page.click('#menu .close');
-  await coin(page, 0);
-  await coin(page, 4);
-  await page.waitForTimeout(1300); // past the mistake sound
+  await coin(page, right(0)[0]);
+  await refuse(page, wrong(0)[0]);
+  await page.waitForTimeout(300);
   assert.deepEqual(await started(page), []);
   assert.equal(await level(page), 0, 'changing volume does not unmute');
 
@@ -190,11 +202,13 @@ for (const [name, script] of [
   ['audio is blocked', () => { window.AudioContext = function () { throw new Error('blocked'); }; }],
 ]) {
   visit(`the game carries on when ${name}`, PHONE, async (page) => {
-    await coin(page, 0);
+    const [spot] = right(0);
+    await coin(page, spot);
+    await refuse(page, wrong(0)[0]);
     await page.click('#open-menu');
     await press(page, 'volume', '2');
     await press(page, 'sound', 'Off');
     await page.click('#menu .close');
-    assert.equal((await states(page))[0], 'coin');
+    assert.equal((await states(page))[spot], 'coin');
   }, { setUp: (context) => context.addInitScript(script) });
 }

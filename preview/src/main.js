@@ -8,9 +8,12 @@ import { startPanel } from './panel.js';
 import { Puzzle } from './puzzle.js';
 import { loadSave, store } from './save.js';
 import { startSettings } from './settings.js';
-import { MistakeWatch, send } from './signals.js';
+import { send } from './signals.js';
 import { drawBoard, updateSquare } from './view.js';
 import { findMistakes } from './rules.js';
+
+const REFUSAL_TIME = 1000; // milliseconds
+const SAY_WAIT = 50; // long enough for screen readers to notice that the line was empty
 
 const $ = (selector) => document.querySelector(selector);
 const board = $('#board');
@@ -19,11 +22,12 @@ const menu = startPanel($('#menu'));
 const clearBoard = $('#clear-board');
 
 const save = loadSave(BOARDS);
-const puzzles = new Map(BOARDS.map(({ id, patches }) => [id, new Puzzle(patches, save.squares[id])]));
-const mistakeWatch = new MistakeWatch();
+const puzzles = new Map(BOARDS.map((one) => [one.id, new Puzzle(one, save.squares[one.id])]));
 let puzzle;
 let squares;
 let moment; // the latest update's, so an earlier one can't end it
+let refusal; // the timer that ends the one showing
+let speech; // the timer for the words about to be read out
 
 function fillWords() {
   const words = {
@@ -35,6 +39,7 @@ function fillWords() {
     '#next-board': TEXT.nextBoard,
     '#help h2': TEXT.help.title,
     '#help .intro': TEXT.help.intro,
+    '#help .refusals': TEXT.help.refusals,
     '#help .keys': TEXT.help.keys,
     '#help .pictures': TEXT.help.pictures,
     '#help .more': TEXT.more,
@@ -91,7 +96,6 @@ function openBoard(id) {
   save.current = id;
   store(save);
   puzzle = puzzles.get(id);
-  mistakeWatch.update();
   squares = drawBoard(board, puzzle.patches, 'button');
   squares.forEach((square, index) => { square.tabIndex = index === 0 ? 0 : -1; });
   board.setAttribute('aria-label', TEXT.boardSize(puzzle.patches.length));
@@ -100,23 +104,22 @@ function openBoard(id) {
 
 // Shows the board as it stands. `placed` is the coin that has just landed.
 function update({ placed, justSolved = false } = {}) {
-  const { patches, mistakes, solved } = puzzle;
+  const { patches, solved } = puzzle;
   const size = patches.length;
   squares.forEach((square, index) => {
     const state = puzzle.squares[index];
-    const mistake = mistakes.has(index);
-    updateSquare(square, { state, mistake, justPlaced: index === placed });
+    updateSquare(square, { state, justPlaced: index === placed });
     square.setAttribute('aria-label', TEXT.square({
-      row: Math.floor(index / size) + 1, column: (index % size) + 1, patch: square.dataset.patch, state, mistake,
+      row: Math.floor(index / size) + 1, column: (index % size) + 1, patch: square.dataset.patch, state,
     }));
   });
   board.toggleAttribute('data-solved', solved);
   board.toggleAttribute('data-just-solved', justSolved);
+  endRefusal();
   endMoment();
+  $('#next-board').hidden = !solved || isLastBoard();
+  say(justSolved ? usualMessage() : '');
 
-  const isLast = save.current === BOARDS.at(-1).id;
-  $('#next-board').hidden = !solved || isLast;
-  $('#message').textContent = solved ? (isLast ? TEXT.allSolved : TEXT.solved) : TEXT.goal;
   for (const button of $('#boards').children) {
     const { id, patches: { length } } = BOARDS.find((one) => one.id === button.dataset.board);
     const done = save.solved.includes(id);
@@ -125,6 +128,38 @@ function update({ placed, justSolved = false } = {}) {
     button.setAttribute('aria-pressed', id === save.current);
     button.toggleAttribute('data-solved', done);
   }
+}
+
+const isLastBoard = () => save.current === BOARDS.at(-1).id;
+
+function usualMessage() {
+  if (!puzzle.solved) return TEXT.goal;
+  return isLastBoard() ? TEXT.allSolved : TEXT.solved;
+}
+
+// Shows for a moment that a square won't take a coin. Only one square shows it
+// at a time, and trying the same one again starts it over.
+function refuse(index) {
+  endRefusal();
+  squares[index].getBoundingClientRect(); // without this, the browser wouldn't restart the bump
+  squares[index].toggleAttribute('data-refused', true);
+  $('#message').textContent = TEXT.refused;
+  say(TEXT.refused);
+  refusal = setTimeout(endRefusal, REFUSAL_TIME);
+}
+
+function endRefusal() {
+  clearTimeout(refusal);
+  for (const square of squares) square.removeAttribute('data-refused');
+  $('#message').textContent = usualMessage();
+}
+
+// Reads words out to screen readers. The line is emptied first, so that the
+// same words are read again.
+function say(words) {
+  clearTimeout(speech);
+  $('#status').textContent = '';
+  if (words) speech = setTimeout(() => { $('#status').textContent = words; }, SAY_WAIT);
 }
 
 // Takes the "just" attributes off once their animations finish or are cut short.
@@ -146,11 +181,14 @@ function keep() {
 function tap(index) {
   const state = puzzle.tap(index);
   if (!state) return;
-  const { mistakes, solved } = puzzle;
+  if (state === 'refused') {
+    refuse(index);
+    send('mistake');
+    return;
+  }
+  const { solved } = puzzle;
   if (solved && !save.solved.includes(save.current)) save.solved.push(save.current);
   keep();
-  mistakeWatch.update(mistakes);
-  if (state === 'coin') mistakeWatch.placed(index, mistakes);
   update({ placed: state === 'coin' ? index : undefined, justSolved: solved });
   send(state === 'empty' ? 'clear' : state);
   if (solved) send('solved');
@@ -177,7 +215,6 @@ $('#clear-board .yes').addEventListener('click', () => {
   clearBoard.close();
   puzzle.clear();
   keep();
-  mistakeWatch.update();
   update();
   send('clear');
 });

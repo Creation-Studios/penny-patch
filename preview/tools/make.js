@@ -5,15 +5,17 @@ import { solveByLogic } from './logic.js';
 const LETTERS = 'abcdefgh';
 const REPAIRS = 60; // squares to try moving before starting a board afresh
 
-// Returns { patches, attempts }. Each patch is one letter, one string per row.
+// Returns { patches, coins, attempts }. Each patch is one letter, one string per
+// row. The coins are square numbers, counted row by row from 0 at the top left.
 export function makeBoard(size, seed) {
   const random = randomFrom(seed);
   for (let attempts = 1; ; attempts++) {
-    const coins = placeCoins(size, random);
-    const grid = growPatches(coins, random);
-    if (!leaveOneAnswer(grid, coins, random)) continue;
+    const columns = placeCoins(size, random);
+    const grid = growPatches(columns, random);
+    if (!leaveOneAnswer(grid, columns, random)) continue;
     const patches = relabel(grid);
-    if (solveByLogic(patches).solved) return { patches, attempts };
+    if (!solveByLogic(patches).solved) continue;
+    return { patches, coins: columns.map((column, row) => row * size + column), attempts };
   }
 }
 

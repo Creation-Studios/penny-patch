@@ -1,32 +1,29 @@
 // One board being played. Knows nothing about the page.
-import { findMistakes, isSolved } from './rules.js';
+import { isSolved } from './rules.js';
 
 const AFTER_TAP = { empty: 'mark', mark: 'coin', coin: 'empty' };
 export const STATES = Object.keys(AFTER_TAP);
 
 export class Puzzle {
-  constructor(patches, squares) {
+  // `board` is one of BOARDS. Its coins are the only squares that take one.
+  constructor({ patches, coins }, squares) {
     this.patches = patches;
+    this.spots = coins;
     this.squares = squares ?? Array(patches.length ** 2).fill('empty');
   }
 
-  get coins() {
-    return [...this.squares.keys()].filter((index) => this.squares[index] === 'coin');
-  }
-
-  get mistakes() {
-    return findMistakes(this.patches, this.coins);
-  }
-
   get solved() {
-    return isSolved(this.patches, this.coins);
+    return isSolved(this.spots, this.squares);
   }
 
-  // Returns the square's new state, or null if the board is already solved.
+  // Returns the square's new state, 'refused' if it won't take a coin and stays
+  // marked, or null if the board is already solved.
   tap(index) {
     if (this.solved) return null;
-    this.squares[index] = AFTER_TAP[this.squares[index]];
-    return this.squares[index];
+    const next = AFTER_TAP[this.squares[index]];
+    if (next === 'coin' && !this.spots.includes(index)) return 'refused';
+    this.squares[index] = next;
+    return next;
   }
 
   clear() {

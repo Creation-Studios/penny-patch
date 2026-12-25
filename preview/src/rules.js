@@ -1,7 +1,8 @@
-// The rules. They read only the patches and the coins on the board, never an answer.
-// Squares are numbered row by row from the top left.
+// The rules. Squares are numbered row by row from the top left.
 
 // Every coin that shares a row, column or patch with another, or touches one.
+// Play never needs this, because wrong squares refuse coins. It's for the How to
+// Play pictures and the tests.
 export function findMistakes(patches, coins) {
   const size = patches.length;
   const placed = coins.map((index) => {
@@ -14,8 +15,5 @@ export function findMistakes(patches, coins) {
   return new Set(placed.filter((a) => placed.some((b) => a !== b && clash(a, b))).map(({ index }) => index));
 }
 
-// With one coin for every row and no clashes, each row, column and patch has
-// exactly one coin.
-export const isSolved = (patches, coins) => (
-  coins.length === patches.length && findMistakes(patches, coins).size === 0
-);
+// Whether every one of the board's coin spots has its coin.
+export const isSolved = (spots, squares) => spots.every((index) => squares[index] === 'coin');

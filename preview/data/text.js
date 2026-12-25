@@ -5,6 +5,7 @@ export const TEXT = {
   goal: 'One coin per color, row and column. No touching.',
   solved: 'Solved!',
   allSolved: 'Solved! Pick a board above to play again.',
+  refused: 'No coin there.',
 
   pickBoard: 'Boards',
   boardSize: (size) => `${size}×${size}`,
@@ -42,7 +43,8 @@ export const TEXT = {
 
   help: {
     title: 'How to Play',
-    intro: 'Find the coins. Tap a square to mark it as empty, tap again for a coin, and once more to clear it.',
+    intro: 'Find the coins. Each one already has its spot. Tap a square to mark it as empty, tap again to try a coin, and tap a coin to clear it.',
+    refusals: "A wrong square won't take a coin. Your mark stays, and it costs nothing.",
     keys: 'On a keyboard, move with the arrow keys and tap with Enter or Space.',
     pictures: 'Each picture shows coins that break the rule.',
     rules: [
@@ -75,7 +77,5 @@ export const TEXT = {
     no: 'No, keep it',
   },
 
-  square: ({ row, column, patch, state, mistake }) => (
-    `Row ${row}, column ${column}, color ${patch.toUpperCase()}, ${state}${mistake ? ', breaks a rule' : ''}`
-  ),
+  square: ({ row, column, patch, state }) => `Row ${row}, column ${column}, color ${patch.toUpperCase()}, ${state}`,
 };

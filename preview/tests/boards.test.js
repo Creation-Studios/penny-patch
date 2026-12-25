@@ -2,11 +2,13 @@
 // are the check numbers in the ticket's plan.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { BOARDS } from '../data/boards.js';
+import { findMistakes } from '../src/rules.js';
 import { findAnswers } from '../tools/exhaustive.js';
 import { solveByLogic } from '../tools/logic.js';
 import { makeBoard, shapeOf } from '../tools/make.js';
-import { buildBoards } from '../tools/build.js';
+import { boardsFile, buildBoards } from '../tools/build.js';
 
 // Only two 4x4 placements keep coins apart: columns 1 3 0 2 and 2 0 3 1.
 // Stripes allow both. Each changed square puts two coins of one in one patch.
@@ -39,11 +41,15 @@ test('the preview has a 5x5, a 6x6 and an 8x8 board, each with its own id', () =
   assert.equal(new Set(BOARDS.map(({ id }) => id)).size, BOARDS.length);
 });
 
-test('4: the board data holds the patches and no answers', () => {
-  for (const board of BOARDS) assert.deepEqual(Object.keys(board), ['id', 'patches']);
+test('49: the boards are the ones Sam first played, square for square', () => {
+  assert.deepEqual(BOARDS.map(({ id, patches }) => [id, patches.join(' ')]), [
+    ['5-20', 'aaaaa baacc baadc eeadd edddd'],
+    ['6-17', 'aaabbb abbbbb aabbbc aaddcc eaedcc eeeeff'],
+    ['8-25', 'aaaaabbb aaaaaaab aaaccacb ddddccce ddfcccee dfffeeee gghheeee gggeeeee'],
+  ]);
 });
 
-for (const { id, patches } of BOARDS) {
+for (const { id, patches, coins } of BOARDS) {
   test(`5: board ${id} is square, with one connected patch per row`, () => {
     for (const line of patches) assert.equal(line.length, patches.length);
     const pieces = piecesOf(patches);
@@ -51,14 +57,20 @@ for (const { id, patches } of BOARDS) {
     assert.ok(Object.values(pieces).every((count) => count === 1), JSON.stringify(pieces));
   });
 
-  test(`6: board ${id} has exactly one answer`, () => {
-    assert.equal(findAnswers(patches).length, 1);
+  test(`1, 2, 3: the saved spots of board ${id} follow all three rules`, () => {
+    assert.equal(coins.length, patches.length);
+    assert.ok(coins.every((index) => Number.isInteger(index) && index >= 0 && index < patches.length ** 2));
+    assert.deepEqual([...findMistakes(patches, coins)], []);
   });
 
-  test(`7: board ${id} is finished by the five steps, with the same answer`, () => {
+  test(`6: board ${id} has exactly one answer, the saved spots`, () => {
+    assert.deepEqual(findAnswers(patches).map(toSquares), [coins]);
+  });
+
+  test(`7: board ${id} is finished by the five steps, which reach the saved spots`, () => {
     const logic = solveByLogic(patches);
     assert.equal(logic.solved, true);
-    assert.deepEqual(logic.coins, toSquares(findAnswers(patches)[0]));
+    assert.deepEqual(logic.coins, coins);
   });
 }
 
@@ -120,18 +132,19 @@ test('12: the match check sees through rotating, mirroring and recoloring', () =
   assert.notEqual(shapeOf(['aab', 'cab', 'ccc']), shapeOf(board));
 });
 
-test('the same seed always makes the same board, and boards.js is up to date', () => {
+test('49: the same seed always makes the same board, and building again leaves boards.js as it is', async () => {
   assert.deepEqual(buildBoards(), BOARDS);
+  assert.equal(await readFile(new URL('../data/boards.js', import.meta.url), 'utf8'), boardsFile());
   assert.notDeepEqual(makeBoard(6, 1).patches, makeBoard(6, 2).patches);
 });
 
 test('the board maker makes good boards at every size from 5x5 to 8x8', () => {
   for (const size of [5, 6, 7, 8]) {
     for (let seed = 101; seed <= 110; seed++) {
-      const { patches } = makeBoard(size, seed);
+      const { patches, coins } = makeBoard(size, seed);
       assert.deepEqual(Object.values(piecesOf(patches)), Array(size).fill(1));
-      assert.equal(findAnswers(patches).length, 1);
-      assert.equal(solveByLogic(patches).solved, true);
+      assert.deepEqual(findAnswers(patches).map(toSquares), [coins]);
+      assert.deepEqual(solveByLogic(patches).coins, coins);
     }
   }
 });

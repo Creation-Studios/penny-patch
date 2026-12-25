@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { ART } from '../data/art.js';
 import {
-  COMPUTER, PHONE, artShown, coin, middle, openBoard, phone, pickArt, press, solve, square, visit,
+  COMPUTER, PHONE, artShown, clear, coin, middle, openBoard, phone, pickArt, press, refuse, refused, right, solve, square, visit, wrong,
 } from './visit.js';
 
 // Check 24's five sizes, then two more small phones.
@@ -88,6 +88,29 @@ for (const art of ART) {
   }
 }
 
+const PARTS = ['#name', '#how-to-play', '#open-menu', '#boards', '#board', '#clear'];
+for (const [width, height] of SIZES) {
+  visit(`55: the board and buttons stay put when a coin is refused at ${width}x${height}`, width < 1000 ? phone(width, height) : COMPUTER, async (page) => {
+    const places = () => page.evaluate((parts) => parts.map((one) => {
+      const { x, y, width: across, height: down } = document.querySelector(one).getBoundingClientRect();
+      return [one, x, y, across, down];
+    }), PARTS);
+    for (const art of ART) {
+      await pickArt(page, art);
+      for (const number of [0, 1, 2]) {
+        await openBoard(page, number);
+        const before = await places();
+        await refuse(page, wrong(number)[0]);
+        assert.equal(await page.textContent('#message'), 'No coin there.');
+        assert.deepEqual(await places(), before, art.name);
+        assert.deepEqual(await findBoardProblems(page), []);
+        await clear(page);
+        assert.deepEqual(await places(), before, art.name);
+      }
+    }
+  });
+}
+
 // Text at least 16px and 4.5 to 1 against the color behind it, buttons at least 44x44.
 const readable = (page) => page.evaluate(() => {
   const parse = (color) => (color.match(/[\d.]+/g) ?? []).map(Number);
@@ -139,16 +162,20 @@ for (const art of ART) {
       await check(button);
       await page.click(close);
     }
+    await refuse(page, wrong(0)[0]);
+    await check('refused');
     await solve(page, 0);
     await check('solved');
   });
 
-  visit(`32: reduced motion removes the coin and solved animations in ${art.name}`, PHONE, async (page) => {
+  visit(`32: reduced motion removes the bump and the coin and solved animations in ${art.name}`, PHONE, async (page) => {
     const moved = await watchMoves(page);
     await pickArt(page, art);
-    await coin(page, 0);
+    await refuse(page, wrong(0)[0]);
+    assert.ok((await moved(100)).includes('piece'), 'the refused square bumps');
+    await coin(page, right(0)[0]);
     assert.ok((await moved()).includes('piece'), 'the coin lands');
-    await page.click(square(0));
+    await page.click(square(right(0)[0]));
     await solve(page, 0);
     await page.waitForTimeout(100);
     assert.ok((await moved()).length > 5, 'the board celebrates');
@@ -158,14 +185,18 @@ for (const art of ART) {
     await page.click('#menu .close');
     await moved();
     await openBoard(page, 1);
-    await coin(page, 0);
-    await page.click(square(0));
+    await refuse(page, wrong(1)[0]);
+    assert.deepEqual(await moved(500), []);
+    assert.deepEqual(await refused(page), [wrong(1)[0]], 'the sign still shows');
+    assert.equal(await page.$eval('#board [data-refused] .sign', (one) => getComputedStyle(one).opacity), '1');
+    await coin(page, right(1)[0]);
+    await page.click(square(right(1)[0]));
     await solve(page, 1);
     assert.deepEqual(await moved(), []);
   });
 
   const moments = {
-    'a coin landing plays': { play: (page) => coin(page, 0), least: 1 },
+    'a coin landing plays': { play: (page) => coin(page, right(0)[0]), least: 1 },
     'the solved moment plays': { play: (page) => solve(page, 0), least: 6 },
   };
   for (const [name, { play, least }] of Object.entries(moments)) {
