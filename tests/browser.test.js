@@ -654,7 +654,7 @@ visit("65: every button's name includes the words it shows", phone(320, 568), as
       .map((one) => [one.innerText.replaceAll('\n', '').trim(), one.getAttribute('aria-label') ?? one.innerText.trim()]));
     assert.ok(names.length >= least, `${names.length} buttons`);
     // Voice control ignores capitals, so "Games" matches "Back to games".
-    for (const [shown, name] of names) assert.ok(shown && name.toLowerCase().includes(shown.toLowerCase()),`"${shown}" is named "${name}"`);
+    for (const [shown, name] of names) assert.ok(shown && name.toLowerCase().includes(shown.toLowerCase()), `"${shown}" is named "${name}"`);
   };
   await solve(page, 0);
   await check(5);

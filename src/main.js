@@ -15,7 +15,7 @@ import { drawBoard, drawList, updateSquare, updateTries } from './view.js';
 // The page where players choose a game. The Games button opens it.
 const GAMES_HUB = 'https://creation-studios.github.io/';
 
-const REFUSAL_TIME =1000; // milliseconds
+const REFUSAL_TIME = 1000; // milliseconds
 const PANEL_WAIT = 500; // Start Again ignores presses that began before this
 const SAY_WAIT = 50; // long enough for screen readers to notice that the line was empty
 
