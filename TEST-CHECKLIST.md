@@ -88,3 +88,11 @@ Go through every check after every change, however small. Results go in the test
 - [ ] 69. The heading always names the open board. Opening a board puts focus on its first square, and Boards puts focus on that board's button in the list.
 - [ ] 70. In the Toy World style file, nothing from `73f0c4c` was changed or removed, only added to. The lettering file is identical.
 - [ ] 71. Start Again ignores presses during the panel's first half second, and a held key never presses it.
+
+## Games button
+- [ ] 72. The board list, the board screen and all four pop-ups each have a Games button with a back arrow, named "Back to games" for screen readers. It comes first for Tab and shows its focus.
+- [ ] 73. Games opens exactly `https://creation-studios.github.io/` in the same tab, without asking, by touch, mouse, Enter and Space. It works from every screen and pop-up, mid-game, with Erase on, during any refusal, on a solved board and on a first visit. The address is in one place in the code. The game contacts no other site unless Games is pressed.
+- [ ] 74. After leaving with Games mid-game, coming back by the address or the browser's Back button finds every board, mark, coin, used try, solved tick and setting as it was, and play goes on. This also holds when the hub is slow or there is no internet.
+- [ ] 75. Leaving with Games during the third refusal or from "Out of tries" starts only that board over. Other boards, settings and its solved tick stay.
+- [ ] 76. Games is at least 44x44 pixels, is whole and covers nothing on every screen and pop-up, at check 24's sizes and at every width from 320 to 440 pixels with the phone upright. It is at the top left, or at the top left of the controls beside the board with the phone sideways.
+- [ ] 77. Quick taps on Games open the hub once. A double tap on Boards, or on the button that closes How to Play or Settings, never leaves the game. A key held down as "Out of tries" opens never leaves it either.
