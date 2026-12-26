@@ -12,6 +12,7 @@
   <!-- The words come from data/text.js. The game shows once its art has loaded. -->
   <main id="list" hidden>
     <header>
+      <button type="button" class="button games"></button>
       <h1></h1>
       <button type="button" class="button how-to-play"><span class="long"></span><span class="short"></span></button>
       <button type="button" class="button open-menu"></button>
@@ -21,6 +22,7 @@
 
   <main id="game" hidden>
     <header>
+      <button type="button" class="button games"></button>
       <h1></h1>
       <button type="button" class="button how-to-play"><span class="long"></span><span class="short"></span></button>
       <button type="button" class="button open-menu"></button>
@@ -41,7 +43,10 @@
   <p id="status" role="status"></p>
 
   <dialog id="help" class="panel" aria-labelledby="help-title">
-    <h2 id="help-title"></h2>
+    <div class="title">
+      <button type="button" class="button games"></button>
+      <h2 id="help-title"></h2>
+    </div>
     <div class="scroll" tabindex="0">
       <p class="intro"></p>
       <p class="refusals"></p>
@@ -58,7 +63,10 @@
   </dialog>
 
   <dialog id="menu" class="panel" aria-labelledby="menu-title">
-    <h2 id="menu-title"></h2>
+    <div class="title">
+      <button type="button" class="button games"></button>
+      <h2 id="menu-title"></h2>
+    </div>
     <div class="scroll" tabindex="0">
       <div id="settings"></div>
     </div>
@@ -70,7 +78,10 @@
 
   <!-- data-long-guard: see src/double-tap.js. -->
   <dialog id="clear-board" class="question" aria-labelledby="clear-board-title" aria-describedby="clear-board-detail">
-    <h2 id="clear-board-title"></h2>
+    <div class="title">
+      <button type="button" class="button games"></button>
+      <h2 id="clear-board-title"></h2>
+    </div>
     <p id="clear-board-detail"></p>
     <div class="choices">
       <button type="button" class="button no" autofocus></button>
@@ -79,7 +90,10 @@
   </dialog>
 
   <dialog id="out-of-tries" class="question" aria-labelledby="out-of-tries-title" aria-describedby="out-of-tries-detail">
-    <h2 id="out-of-tries-title"></h2>
+    <div class="title">
+      <button type="button" class="button games"></button>
+      <h2 id="out-of-tries-title"></h2>
+    </div>
     <p id="out-of-tries-detail"></p>
     <div class="choices">
       <button type="button" class="button start-again" data-long-guard autofocus></button>

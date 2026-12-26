@@ -12,7 +12,10 @@ import { startSettings } from './settings.js';
 import { send } from './signals.js';
 import { drawBoard, drawList, updateSquare, updateTries } from './view.js';
 
-const REFUSAL_TIME = 1000; // milliseconds
+// The page where players choose a game. The Games button opens it.
+const GAMES_HUB = 'https://creation-studios.github.io/';
+
+const REFUSAL_TIME =1000; // milliseconds
 const PANEL_WAIT = 500; // Start Again ignores presses that began before this
 const SAY_WAIT = 50; // long enough for screen readers to notice that the line was empty
 
@@ -52,6 +55,7 @@ function fillWords() {
     '.how-to-play .long': TEXT.howToPlay,
     '.how-to-play .short': TEXT.howToPlayShort,
     '.open-menu': TEXT.menu,
+    '.games': TEXT.games,
     '#open-list': TEXT.boards,
     '#tries .words': TEXT.tries,
     '#erase': TEXT.erase,
@@ -274,7 +278,7 @@ function openHelp() {
   store(save);
 }
 
-// While the last refusal shows, only Boards works.
+// While the last refusal shows, only Boards and Games work.
 const whenPlaying = (run) => () => { if (!puzzle?.isOut) run(); };
 
 const loading = loadArt();
@@ -284,6 +288,10 @@ drawRules();
 listen(board, tap);
 ignoreDoubleTaps(document);
 
+for (const one of document.querySelectorAll('.games')) {
+  one.setAttribute('aria-label', TEXT.gamesName);
+  one.addEventListener('click', () => location.assign(GAMES_HUB)); // every change is already saved
+}
 for (const one of document.querySelectorAll('.how-to-play')) one.addEventListener('click', whenPlaying(openHelp));
 for (const one of document.querySelectorAll('.open-menu')) one.addEventListener('click', whenPlaying(menu.open));
 listButtons.forEach((button, index) => button.addEventListener('click', () => openBoard(index)));

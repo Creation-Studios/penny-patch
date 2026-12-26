@@ -130,8 +130,8 @@ for (const [way, { screen, start }] of Object.entries(WAYS)) {
     await assertTries(page, 0, { isRefused: true });
     assert.equal(await focused(page), 'button start-again');
     if (isKey) assert.ok(await isFocusVisible(page));
-    assert.deepEqual(await page.$$eval('#out-of-tries > h2, #out-of-tries > p, #out-of-tries .button', (all) => all.map((one) => one.textContent)), [
-      'Out of tries', 'That was your third wrong try, so this board starts over.', 'Start Again',
+    assert.deepEqual(await page.$$eval('#out-of-tries h2, #out-of-tries > p, #out-of-tries .button', (all) => all.map((one) => one.textContent)), [
+      'Games', 'Out of tries', 'That was your third wrong try, so this board starts over.', 'Start Again',
     ]);
     if (!isKey) await tapAt(page, { x: 5, y: 5 });
     assert.deepEqual(await openPanels(page), ['out-of-tries'], 'a tap outside does nothing');

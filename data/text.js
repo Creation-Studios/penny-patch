@@ -19,6 +19,8 @@ export const TEXT = {
   boardInList: ({ number, size, solved }) => `${boardName(number)}, ${boardSize(size)}${solved ? ', solved' : ''}`,
   openBoard: ({ number, size, solved, tries }) => `${boardName(number)}, ${boardSize(size)}, ${solved ? 'solved' : triesLeft(tries)}`,
 
+  games: 'Games',
+  gamesName: 'Back to games', // for screen readers
   boards: 'Boards',
   tries: 'Tries',
   erase: 'Erase',

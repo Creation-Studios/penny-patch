@@ -11,6 +11,7 @@ const playwright = createRequire(import.meta.url)('playwright');
 const browserType = playwright[process.env.BROWSER || 'chromium'];
 export const isChromium = browserType.name() === 'chromium';
 export const KEY = 'penny-patch';
+export const HUB = 'https://creation-studios.github.io/'; // where the Games button goes
 
 export const phone = (width, height) => ({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 export const PHONE = phone(390, 664);
@@ -38,8 +39,9 @@ after(async () => {
 // Opens the game, runs the test, and fails on any page error or request to
 // another site. How to Play is closed and board 1 opened first, or another
 // `board`. With `board: null` the test starts on the list of boards, and with
-// `firstVisit` it starts with How to Play open over the list.
-export function visit(name, options, run, { firstVisit = false, board = 0, setUp } = {}) {
+// `firstVisit` it starts with How to Play open over the list. With `hub`, it may
+// open the games hub, where a small page stands in for the real one.
+export function visit(name, options, run, { firstVisit = false, board = 0, setUp, hub = false } = {}) {
   test(name, async () => {
     const context = await browser.newContext(options);
     try {
@@ -48,9 +50,12 @@ export function visit(name, options, run, { firstVisit = false, board = 0, setUp
         page.on('pageerror', (error) => problems.push(error.message));
         page.on('console', (entry) => { if (entry.type() === 'error') problems.push(entry.text()); });
         page.on('request', (request) => {
+          if (hub && request.url() === HUB) return;
           if (!request.url().startsWith(site.url) && !request.url().startsWith('data:')) problems.push(`outside request: ${request.url()}`);
         });
       });
+      // Never the real hub, even if a test opens it by mistake.
+      await context.route(HUB, (route) => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">Games hub' }));
       await setUp?.(context);
       const open = async () => {
         const page = await context.newPage();

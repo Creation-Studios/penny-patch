@@ -162,7 +162,7 @@ for (const [width, height, board] of SIZES) {
 
 visit('24: the test catches a title touching the scrolling text at 844x340', { ...phone(844, 340), reducedMotion: 'reduce' }, async (page) => {
   await artShown(page);
-  await page.addStyleTag({ content: '.panel h2 { padding-bottom: 0 !important; }' });
+  await page.addStyleTag({ content: '.title { height: 20px; } .panel h2 { padding-bottom: 0 !important; }' }); // no taller than the title
   await page.press(HELP, 'Enter');
   await page.waitForTimeout(50);
   const problems = await findPopUpProblems(page);
