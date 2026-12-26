@@ -19,6 +19,8 @@ h2 { font-size: 24px; }
 .button { font-size: 17px; }
 @media (min-width: 516px) and (min-height: 666px) { h1 { font-size: 36px; } h2 { font-size: 28px; } .button { font-size: 19px; } }
 @media (min-aspect-ratio: 4/3) and (max-height: 540px) { h1 { font-size: 30px; } h2 { font-size: 22px; line-height: 1; } dialog { padding-block: 8px; } }
+/* Room for the tails of "y" and "g", so the text scrolling under a panel's title never touches them. */
+@media (min-aspect-ratio: 4/3) and (max-height: 540px) { .panel h2 { padding-bottom: 3px; } }
 
 /* Scenery, only in the room left over: above, below and beside the game. It never
    moves, and shrinks away when there's no room. --low is the free height above and

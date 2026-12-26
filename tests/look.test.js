@@ -66,6 +66,18 @@ async function findPopUpProblems(page) {
       if (button.checkVisibility() && button.getBoundingClientRect().bottom > box.bottom) found.push(`${button.textContent} is out of reach`);
     }
     if (scroll && scroll.scrollWidth > scroll.clientWidth) found.push(`${popUp.id} scrolls sideways`);
+    if (scroll) {
+      // The bottom of the title's drawn letters, tails and all, which can hang below its box.
+      const title = popUp.querySelector('h2');
+      const line = document.createRange();
+      line.selectNodeContents(title);
+      const pen = document.createElement('canvas').getContext('2d');
+      const { fontWeight, fontSize, fontFamily } = getComputedStyle(title);
+      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+      const { fontBoundingBoxAscent, actualBoundingBoxDescent } = pen.measureText(title.textContent);
+      const over = line.getBoundingClientRect().top + fontBoundingBoxAscent + actualBoundingBoxDescent - scroll.getBoundingClientRect().top;
+      if (over > 0) found.push(`${popUp.id} title is ${over.toFixed(1)}px into the scrolling text`);
+    }
     const left = scroll ? scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop : 0;
     const hasMore = Boolean(more?.checkVisibility({ visibilityProperty: true }));
     if (hasMore !== left > 1) found.push(`${popUp.id} has ${left}px below, More shows: ${hasMore}`);
@@ -147,6 +159,15 @@ for (const [width, height, board] of SIZES) {
     }
   });
 }
+
+visit('24: the test catches a title touching the scrolling text at 844x340', { ...phone(844, 340), reducedMotion: 'reduce' }, async (page) => {
+  await artShown(page);
+  await page.addStyleTag({ content: '.panel h2 { padding-bottom: 0 !important; }' });
+  await page.press(HELP, 'Enter');
+  await page.waitForTimeout(50);
+  const problems = await findPopUpProblems(page);
+  assert.ok(problems.some((problem) => /^help title is/.test(problem)), `found only: ${problems.join('; ') || 'nothing'}`);
+});
 
 // Text at least 16px and 4.5 to 1 against the color behind it, buttons at least 44x44.
 const readable = (page) => page.evaluate(() => {
