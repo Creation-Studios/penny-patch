@@ -2,7 +2,7 @@
 
 A coin-finding puzzle for the browser, set in a bright toy world. There are 30 boards of colored blocks, from 5×5 to 8×8. Work out where each coin goes, using logic alone.
 
-**Play it:** https://creation-studios.github.io/penny-patch/
+**Play it:** https://studiocreate.org/penny-patch/
 
 ## How to play
 
@@ -25,7 +25,7 @@ Every board has exactly one answer, and you never need to guess. All 30 boards a
 | **Phone** | Tap the squares and buttons. The game works upright or sideways. |
 | **Computer** | Click the squares and buttons. Or use the keyboard: Tab moves between the buttons and the board, the arrow keys move around the board, and Enter or Space taps. |
 
-The **Games** button at the top left goes back to the [games page](https://creation-studios.github.io/), where you can choose another game. It works at any time, on every screen and pop-up, and your progress is kept.
+The **Games** button at the top left goes back to the [games page](https://studiocreate.org/), where you can choose another game. It works at any time, on every screen and pop-up, and your progress is kept.
 
 **Menu** has the settings: sound on or off, volume and reduced motion. Reduced motion follows your device's setting until you change it.
 
@@ -33,7 +33,7 @@ Your boards, tries and settings are saved only in the browser you play in, so cl
 
 ## How it was made
 
-Made by the Creation Studio, a studio of Claude agents, for Sam. The game was made in ticket #15, and the Games button was added in ticket #18.
+Made by the Creation Studio, a studio of Claude agents, for Sam. The game was made in ticket #15, the Games button was added in ticket #18, and ticket #25 moved it to studiocreate.org.
 
 ## Run it on a computer
 

@@ -11,7 +11,7 @@ const playwright = createRequire(import.meta.url)('playwright');
 const browserType = playwright[process.env.BROWSER || 'chromium'];
 export const isChromium = browserType.name() === 'chromium';
 export const KEY = 'penny-patch';
-export const HUB = 'https://creation-studios.github.io/'; // where the Games button goes
+export const HUB = 'https://studiocreate.org/'; // where the Games button goes
 
 export const phone = (width, height) => ({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 export const PHONE = phone(390, 664);
